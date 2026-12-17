@@ -10,7 +10,8 @@ export default function ListingCard({ l, active, onHover }) {
       <Link href={`/annonce/${encodeURIComponent(l.id)}`} className="photo" aria-label={`Voir la fiche : ${l.title}`}>
         {photo ? <img src={photo} alt={`Photo de démonstration — ${l.title}`} loading="lazy" /> : <span className="nophoto">Pas de photo</span>}
         <span className="src" style={{ background: l.sourceColor }}>{l.source}</span>
-        {l.pepite && <span className="tag gold">Sous le marché</span>}
+        {l.verdict?.tone === 'good' && <span className="tag gold">Bonne affaire</span>}
+        {l.verdict?.tone !== 'good' && l.pepite && <span className="tag gold">Sous le marché</span>}
       </Link>
       <div className="body">
         <div className="row">
@@ -25,10 +26,13 @@ export default function ListingCard({ l, active, onHover }) {
           {l.school && <li>École · {l.school.minutes} min à pied</li>}
           {l.transit && <li>Transport · {l.transit.minutes} min à pied</li>}
         </ul>
+        {l.location && <p className="loc-score"><b>{l.location.total} %</b> valeur de l’emplacement</p>}
         {l.confidence && <p className={`conf ${l.confidence.level}`}>Confiance {l.confidence.level}</p>}
         <div className="actions">
           <Link className="btn small ghost" href={`/annonce/${encodeURIComponent(l.id)}`}>Voir la fiche</Link>
-          <a className="btn small primary" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale ↗</a>
+          {l.url.startsWith('https://')
+            ? <a className="btn small primary" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale ↗</a>
+            : <Link className="btn small primary" href={l.url}>Voir l’annonce</Link>}
         </div>
       </div>
     </article>

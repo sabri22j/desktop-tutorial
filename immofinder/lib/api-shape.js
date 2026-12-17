@@ -14,5 +14,7 @@ export function publicListing(l) {
     confidence: a?.confidence ?? null,
     alsoOn: (l.alsoOn ?? []).map((o) => ({ source: o.sourceName, url: o.url })),
     expiredAt: l.expiredAt ?? null, linkStatus: l.linkStatus ?? null,
+    location: a?.location ?? null, verdict: a?.verdict ?? null,
+    userPublished: l.source === 'particulier',
   };
 }

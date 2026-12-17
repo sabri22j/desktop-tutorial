@@ -38,6 +38,8 @@ export default async function Fiche({ params }) {
         <div className="notice warn">Cette annonce n’est plus disponible sur le site d’origine (détectée expirée le {new Date(raw.expiredAt).toLocaleDateString('fr-FR')}). Les informations sont conservées pour référence.</div>
       )}
 
+      {analysis.verdict && <p className={`verdict ${analysis.verdict.tone}`}>{analysis.verdict.label}</p>}
+
       <div className="fiche-top">
         <div className="fiche-media">
           <Gallery photos={l.photos} title={l.title} />
@@ -54,8 +56,14 @@ export default async function Fiche({ params }) {
             <span className="pm2">{eur(l.pm2)} / m²</span>
           </div>
 
-          <a className="btn primary big" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale sur {l.source} ↗</a>
-          <p className="muted small">Lien vers la page officielle de l’annonce. Dernière vérification : {raw.linkStatus ?? 'non vérifié'}.</p>
+          {l.url.startsWith('https://') ? (
+            <>
+              <a className="btn primary big" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale sur {l.source} ↗</a>
+              <p className="muted small">Lien vers la page officielle de l’annonce. Dernière vérification : {raw.linkStatus ?? 'non vérifié'}.</p>
+            </>
+          ) : (
+            <p className="muted small">Annonce publiée directement sur ImmoFinder par un particulier.</p>
+          )}
 
           <dl className="facts">
             <div><dt>Prix total</dt><dd>{eur(l.price)}</dd></div>
@@ -101,6 +109,23 @@ export default async function Fiche({ params }) {
         </div>
       </section>
 
+      {analysis.location && (
+        <section className="block">
+          <h2 className="h3">Valeur de l’emplacement : {analysis.location.total} %</h2>
+          <p className="muted small">Chaque commodité rapporte des points selon sa distance à pied : pleins points sous 5 min, zéro au-delà de 20 min.</p>
+          <ul className="loc-parts">
+            {analysis.location.parts.map((p) => (
+              <li key={p.category}>
+                <span>{p.label}</span>
+                <b>{p.points} / {p.weight} pts</b>
+                <div className="bar"><i style={{ width: `${Math.round(p.factor * 100)}%` }} /></div>
+                <small>{p.nearest ? `${p.nearest.name} · ${p.nearest.minutes} min à pied (${p.nearest.km} km)` : 'Aucun équipement de ce type à proximité des données'}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="block">
         <h2 className="h3">Analyse du quartier</h2>
         <p className="muted small">Points d’intérêt dans un rayon de 1 km. Les distances sont à vol d’oiseau ; le temps de marche est estimé à 80 m/min. Les temps de trajet en transport ne sont pas disponibles.</p>
@@ -119,9 +144,11 @@ export default async function Fiche({ params }) {
         <p className="muted small">Description de démonstration : le texte exact figure sur l’annonce d’origine.</p>
       </section>
 
-      <div className="fiche-bottom">
-        <a className="btn primary big" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale sur {l.source} ↗</a>
-      </div>
+      {l.url.startsWith('https://') && (
+        <div className="fiche-bottom">
+          <a className="btn primary big" href={l.url} target="_blank" rel="noopener noreferrer">Voir l’annonce originale sur {l.source} ↗</a>
+        </div>
+      )}
     </article>
   );
 }

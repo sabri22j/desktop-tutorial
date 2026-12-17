@@ -23,6 +23,7 @@ export default async function RootLayout({ children }) {
             </Link>
             <nav className="navlinks">
               <Link href="/recherche">Rechercher</Link>
+              <Link href="/publier">Publier</Link>
               {user?.role === 'admin' && <Link href="/admin">Administration</Link>}
               <UserMenu user={user ? { name: user.name, role: user.role } : null} />
             </nav>

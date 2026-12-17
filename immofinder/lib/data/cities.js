@@ -21,5 +21,6 @@ export function geocode(text = '') {
 /** Quartier demandé (si la recherche porte sur un quartier). */
 export function districtOf(text = '', city) {
   const q = slugify(text);
-  return city?.districts.find((d) => q && slugify(d).includes(q)) ?? null;
+  if (!city || !q || q === slugify(city.name)) return null; // « Nantes » n'est pas un quartier, même si « Île de Nantes » en est un
+  return city.districts.find((d) => slugify(d).includes(q)) ?? null;
 }

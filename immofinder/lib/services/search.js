@@ -7,6 +7,7 @@ import { median } from '../core/utils.js';
 import { passesFilters, scoreListing, PRESETS } from '../core/scoring.js';
 import { getPois, getDvf } from '../store/index.js';
 import { LEVELS_ALL, FEATURE_KEYS } from './constants.js';
+import { locationValue, dealVerdict } from './location.js';
 import { confidenceLabel } from './confidence.js';
 
 const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
@@ -66,7 +67,9 @@ export function runSearch(state, criteria) {
       const analysis = scoreListing(l, criteria, ctx);
       const comparables = ctx.samples.filter((s) => distanceM(l, s) <= 800).length;
       const confidence = confidenceLabel(comparables);
-      return { ...l, analysis: { ...analysis, comparables, confidence } };
+      const location = locationValue(l, pois);
+      const verdict = dealVerdict(analysis.ratio, location.total);
+      return { ...l, analysis: { ...analysis, comparables, confidence, location, verdict } };
     });
 
   return {
@@ -94,5 +97,7 @@ export function scoreSingle(state, listing) {
     transit: pois.filter((p) => p.category === 'transport'),
   };
   const comparables = samples.filter((s) => distanceM(listing, s) <= 800).length;
-  return { ...scoreListing(listing, criteria, ctx), comparables, confidence: confidenceLabel(comparables) };
+  const analysis = scoreListing(listing, criteria, ctx);
+  const location = locationValue(listing, pois);
+  return { ...analysis, comparables, confidence: confidenceLabel(comparables), location, verdict: dealVerdict(analysis.ratio, location.total) };
 }
