@@ -1,0 +1,12 @@
+{
+  "name": "denicheur-logement",
+  "version": "1.0.0",
+  "description": "Dénicheur de logement : agrégation multi-sources d'annonces, analyse de zones et score de compatibilité.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test"
+  },
+  "license": "MIT"
+}

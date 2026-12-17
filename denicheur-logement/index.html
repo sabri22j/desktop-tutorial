@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Dénicheur de logement : annonces de plusieurs sites réunies, zones recommandées et score de compatibilité sur 100 %.">
+  <title>Dénicheur de logement</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="list">
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">⌂</span>
+      <div>
+        <h1>Dénicheur de logement</h1>
+        <p>Annonces réunies · zones scorées · sources vérifiables</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="demo-badge" title="Les annonces affichées sont fictives">Données de démonstration</span>
+      <button id="open-alerts" class="btn ghost">Alertes <span id="alerts-count" class="count">0</span></button>
+    </div>
+  </header>
+
+  <nav class="mobile-tabs" aria-label="Affichage">
+    <button data-tab="filters">Critères</button>
+    <button data-tab="list" class="active">Annonces</button>
+    <button data-tab="map">Carte</button>
+  </nav>
+
+  <main class="app">
+    <aside class="pane filters" id="pane-filters" aria-label="Critères de recherche">
+      <form id="filters" autocomplete="off">
+        <fieldset>
+          <legend>Localisation</legend>
+          <label>Ville ou code postal
+            <input name="location" type="text" value="Lyon" list="cities" placeholder="Lyon, 59000…" required>
+          </label>
+          <datalist id="cities">
+            <option value="Lyon"></option><option value="Lille"></option><option value="Bordeaux"></option><option value="Nantes"></option>
+          </datalist>
+          <label>Rayon de recherche : <output id="radius-out">3 km</output>
+            <input name="radiusKm" type="range" min="0.5" max="6" step="0.5" value="3">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Transaction</legend>
+          <div class="segmented">
+            <label><input type="radio" name="transaction" value="achat" checked><span>Achat</span></label>
+            <label><input type="radio" name="transaction" value="location"><span>Location</span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Budget et surface</legend>
+          <div class="row2">
+            <label>Prix min (€)<input name="budgetMin" type="number" min="0" step="1000" placeholder="—"></label>
+            <label>Prix max (€)<input name="budgetMax" type="number" min="0" step="1000" value="350000"></label>
+          </div>
+          <div class="row2">
+            <label>Surface min (m²)<input name="surfaceMin" type="number" min="0" step="5" value="35"></label>
+            <label>Pièces min<input name="roomsMin" type="number" min="0" max="10" value="2"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Type de bien</legend>
+          <div class="checks">
+            <label><input type="checkbox" name="types" value="appartement" checked> Appartement</label>
+            <label><input type="checkbox" name="types" value="maison" checked> Maison</label>
+            <label><input type="checkbox" name="types" value="studio" checked> Studio</label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Équipements obligatoires</legend>
+          <div class="checks">
+            <label><input type="checkbox" name="features" value="balcon"> Balcon</label>
+            <label><input type="checkbox" name="features" value="jardin"> Jardin</label>
+            <label><input type="checkbox" name="features" value="parking"> Parking</label>
+            <label><input type="checkbox" name="features" value="ascenseur"> Ascenseur</label>
+          </div>
+          <label>Classe énergétique DPE maximale
+            <select name="dpeMax">
+              <option value="C">C ou mieux</option>
+              <option value="D">D ou mieux</option>
+              <option value="E">E ou mieux</option>
+              <option value="F">F ou mieux</option>
+              <option value="G" selected>Toutes</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Proximité</legend>
+          <label class="toggle"><input type="checkbox" name="schoolEnabled" checked> École à proximité</label>
+          <div class="checks levels">
+            <label><input type="checkbox" name="schoolLevels" value="maternelle" checked> Maternelle</label>
+            <label><input type="checkbox" name="schoolLevels" value="primaire" checked> Primaire</label>
+            <label><input type="checkbox" name="schoolLevels" value="college" checked> Collège</label>
+            <label><input type="checkbox" name="schoolLevels" value="lycee" checked> Lycée</label>
+            <label><input type="checkbox" name="schoolLevels" value="campus" checked> Campus</label>
+          </div>
+          <label>Temps de marche max : <output id="school-out">10 min</output>
+            <input name="schoolMax" type="range" min="3" max="30" step="1" value="10">
+          </label>
+
+          <label class="toggle"><input type="checkbox" name="transitEnabled" checked> Arrêt de transport à proximité</label>
+          <label>Temps de marche max : <output id="transit-out">8 min</output>
+            <input name="transitMax" type="range" min="2" max="20" step="1" value="8">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Priorité du score</legend>
+          <select name="priority">
+            <option value="equilibre">Équilibré</option>
+            <option value="transports">Priorité transports</option>
+            <option value="ecoles">Priorité écoles</option>
+            <option value="prix">Meilleur prix/m²</option>
+          </select>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="button" id="reset-filters" class="btn ghost">Réinitialiser</button>
+          <button type="button" id="save-alert" class="btn primary">Enregistrer l’alerte</button>
+        </div>
+      </form>
+    </aside>
+
+    <section class="pane results" id="pane-list" aria-label="Résultats">
+      <div class="toolbar">
+        <p id="summary" class="summary" aria-live="polite"></p>
+        <div class="sort">
+          <label>Trier
+            <select id="sort">
+              <option value="score">Score de compatibilité</option>
+              <option value="prix">Prix croissant</option>
+              <option value="pm2">Prix/m² croissant</option>
+              <option value="surface">Surface décroissante</option>
+              <option value="distance">Distance</option>
+            </select>
+          </label>
+          <label class="toggle"><input type="checkbox" id="only-fav"> Favoris seulement</label>
+        </div>
+      </div>
+      <div id="sources" class="chips" aria-label="Sources"></div>
+      <div id="zones-panel" class="zones"></div>
+      <div id="status" class="status" aria-live="polite"></div>
+      <div id="results" class="cards"></div>
+    </section>
+
+    <section class="pane map" id="pane-map" aria-label="Carte">
+      <div id="map" class="map-canvas"></div>
+      <div class="map-controls">
+        <label><input type="checkbox" data-layer="zones" checked> Zones recommandées</label>
+        <label><input type="checkbox" data-layer="schools" checked> Écoles</label>
+        <label><input type="checkbox" data-layer="transit" checked> Transports</label>
+        <span class="legend"><i style="background:#16a34a"></i>≥ 75 %<i style="background:#eab308"></i>≥ 55 %</span>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="detail" class="modal" aria-labelledby="detail-title">
+    <div class="modal-bar"><button class="btn ghost" data-close>Fermer</button></div>
+    <div id="detail-body"></div>
+  </dialog>
+
+  <dialog id="alerts" class="modal" aria-labelledby="alerts-title">
+    <div class="modal-bar">
+      <h2 id="alerts-title">Mes alertes</h2>
+      <button class="btn ghost" data-close>Fermer</button>
+    </div>
+    <div class="alerts-tools">
+      <button id="simulate" class="btn ghost">Simuler de nouvelles annonces</button>
+      <button id="notif" class="btn ghost">Activer les notifications</button>
+    </div>
+    <p class="muted small">Une alerte se déclenche pour toute annonce au score d’au moins 60 %. Les annonces déjà vues ne sont pas signalées de nouveau.</p>
+    <div id="alerts-body"></div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
