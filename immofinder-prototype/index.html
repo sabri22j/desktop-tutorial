@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ImmoFinder</title>
+<meta name="claude:search" content="ImmoFinder est un moteur de recherche immobilier de démonstration couvrant les grandes villes de France. On cherche par ville, code postal ou quartier, on filtre par budget, surface, type et chambres, puis on consulte des fiches avec photos, prix au m², score d'opportunité expliqué et analyse du quartier sur une carte. Interface blanche et bleu foncé, avec un espace administrateur pour les sources, doublons, liens et utilisateurs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0a1626);--soft:light-dark(#f3f6fa,#111f33);--line:light-dark(#dfe5ee,#22344d);
+--ink:light-dark(#0d1b2e,#e8eef6);--mute:light-dark(#53627a,#9fb0c6);
+--navy:light-dark(#0b2a55,#7fb0ff);--navyfill:#0b2a55;--accent:#ff6a2b;--good:#0f8a5f;--warn:#b7791f;--bad:#c0392b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,system-ui,sans-serif;line-height:1.1;margin:0 0 .4em}
+h1{font-size:clamp(32px,4.6vw,52px);font-weight:700;line-height:1.05}
+h2{font-size:clamp(24px,3vw,34px);font-weight:600}
+h3{font-size:19px;font-weight:600}
+a{color:var(--navy)}
+img{max-width:100%;display:block}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(16px,4vw)}
+.demo-bar{background:var(--navyfill);color:#fff;font-size:14px;padding:7px 0;text-align:center}
+.demo-bar .wrap{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+header.top{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-family:Outfit,sans-serif;font-weight:700;font-size:22px}
+.logo svg{flex:none}
+nav.main{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav.main a{padding:10px 14px;border-radius:10px;text-decoration:none;color:var(--ink);font-weight:500}
+nav.main a[aria-current=page]{background:var(--soft);color:var(--navy)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border-radius:12px;border:1px solid var(--navyfill);background:var(--navyfill);color:#fff;font-weight:600;text-decoration:none}
+.btn.alt{background:transparent;color:var(--navy);border-color:var(--line)}
+.btn.hot{background:var(--accent);border-color:var(--accent)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+label{font-size:14px;font-weight:500;color:var(--mute);display:grid;gap:4px}
+input,select{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+input[type=checkbox]{width:20px;min-height:20px;accent-color:var(--navyfill)}
+.muted{color:var(--mute)}
+.small{font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:500}
+.view{display:none}.view.on{display:block}
+
+/* Accueil */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);min-height:min(640px,calc(100vh - 110px))}
+.hero .left{padding:clamp(28px,5vw,64px) max(16px,4vw);display:flex;flex-direction:column;justify-content:center}
+.hero .right{background:var(--navyfill);position:relative;overflow:hidden;display:flex;align-items:flex-end}
+.hero .right svg{width:100%;height:100%}
+.lead{font-size:18px;color:var(--mute);max-width:36em;margin:0 0 22px}
+form.search{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 14px 40px -24px rgba(11,42,85,.45)}
+form.search .q{grid-column:1/-1}
+form.search .b{grid-column:span 3}
+form.search .t{grid-column:span 2}
+form.search .go{grid-column:1/-1}
+.band{padding-block:clamp(28px,4vw,56px)}
+.band.soft{background:var(--soft)}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.step b{display:block;font-family:Outfit,sans-serif;font-size:19px;margin-bottom:4px}
+.weights{display:grid;gap:8px;margin-top:14px}
+.wrow{display:grid;grid-template-columns:10em minmax(0,1fr) 3em;align-items:center;gap:10px;font-size:14px}
+.wbar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.wbar i{display:block;height:100%;background:var(--navyfill)}
+:root[data-theme=dark] .wbar i{background:#7fb0ff}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .wbar i{background:#7fb0ff}}
+.wbar i.acc{background:var(--accent)}
+.cities{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.cities button{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:40px}
+footer{border-top:1px solid var(--line);padding:24px 0;font-size:14px;color:var(--mute)}
+
+/* Résultats */
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:14px 0}
+.toolbar label{flex:1 1 150px}
+.toolbar .grow{flex:2 1 220px}
+.summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:10px}
+.tabs{display:none;gap:6px;margin-bottom:10px}
+.tabs button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600}
+.tabs button[aria-pressed=true]{background:var(--navyfill);color:#fff;border-color:var(--navyfill)}
+.results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.mapbox{position:sticky;top:80px;height:calc(100vh - 100px);min-height:420px;border-radius:16px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+#map{flex:1;background:#dfe9f3}
+.layers{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 12px;border-top:1px solid var(--line);font-size:13px;background:var(--bg)}
+.layers label{display:flex;flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:13px}
+.layers input{width:16px;min-height:16px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.card{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column;cursor:pointer;transition:box-shadow .15s}
+.card:hover{box-shadow:0 12px 30px -18px rgba(11,42,85,.5)}
+.card .ph{position:relative;aspect-ratio:10/7;background:var(--soft)}
+.card .ph img{width:100%;height:100%;object-fit:cover}
+.badge{position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;color:#fff;background:var(--navyfill)}
+.badge.top{background:var(--accent)}
+.badge.bon{background:var(--good)}
+.badge.cher{background:#5b6578}
+.card .bd{padding:12px 14px 14px;display:grid;gap:4px}
+.price{font-family:Outfit,sans-serif;font-size:22px;font-weight:700}
+.card .meta{font-size:14px;color:var(--mute)}
+.card .near{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.more{display:flex;justify-content:center;padding:18px 0}
+.empty{padding:40px 16px;text-align:center;border:1px dashed var(--line);border-radius:16px}
+.map-note{position:absolute;z-index:500;left:10px;bottom:10px;right:10px;background:var(--bg);color:var(--ink);font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.leaflet-container{font:14px Inter,system-ui,sans-serif}
+.leaflet-tooltip.city{background:transparent;border:0;box-shadow:none;color:#0b2a55;font-weight:600}
+
+/* Fiche */
+dialog{border:0;padding:0;width:min(1100px,100vw);max-width:100vw;max-height:100dvh;border-radius:18px;background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgba(6,18,38,.6)}
+.dhead{position:sticky;top:0;z-index:600;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.dbody{padding:16px max(16px,2vw) 28px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px}
+.gal{position:relative}
+.strip{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:14px;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.strip img{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:10/7;object-fit:cover}
+.gal .nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);color:#0b2a55;font-size:22px;font-weight:700}
+.gal .prev{left:10px}.gal .next{right:10px}
+.gal .count{position:absolute;right:10px;bottom:10px;background:rgba(6,18,38,.7);color:#fff;font-size:13px;padding:3px 9px;border-radius:999px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.fact{background:var(--soft);border-radius:12px;padding:10px 12px}
+.fact span{display:block;font-size:13px;color:var(--mute)}
+.fact b{font-family:Outfit,sans-serif;font-size:19px}
+.scorebox{border-radius:16px;padding:16px;background:var(--navyfill);color:#fff}
+.scorebox .big{font-family:Outfit,sans-serif;font-size:52px;font-weight:700;line-height:1}
+.scorebox ul{margin:10px 0 0;padding-left:18px}
+.scorebox .meter{height:10px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden;margin:10px 0}
+.scorebox .meter i{display:block;height:100%;background:var(--accent)}
+.caveat{font-size:13px;opacity:.85;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+#dmap{height:260px;border-radius:14px;border:1px solid var(--line);margin-top:10px;background:#dfe9f3}
+.orig{display:grid;gap:6px;margin-top:16px}
+.amen{display:flex;flex-wrap:wrap;gap:6px}
+
+/* Admin */
+.adm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 18px}
+.adm-tabs button{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600}
+.adm-tabs button[aria-selected=true]{background:var(--navyfill);color:#fff;border-color:var(--navyfill)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--soft);border-radius:14px;padding:14px}
+.kpi b{display:block;font-family:Outfit,sans-serif;font-size:30px}
+.kpi span{font-size:14px;color:var(--mute)}
+.formrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin:14px 0}
+.st{font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);white-space:nowrap}
+.st.ok{color:var(--good)}.st.wait{color:var(--warn)}.st.err{color:var(--bad)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navyfill);color:#fff;padding:10px 16px;border-radius:10px;z-index:3000;font-size:15px;display:none;max-width:90vw}
+
+@media (max-width:900px){
+ .hero{grid-template-columns:minmax(0,1fr)}
+ .hero .right{min-height:220px;order:-1}
+ .results{grid-template-columns:minmax(0,1fr)}
+ .tabs{display:flex}
+ .results[data-tab=list] .mapbox{display:none}
+ .results[data-tab=map] .list,.results[data-tab=map] ~ .more{display:none}
+ .mapbox{position:relative;top:0;height:70vh}
+ .dbody{grid-template-columns:minmax(0,1fr)}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .steps{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:600px){
+ form.search .b,form.search .t{grid-column:span 3}
+ .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ nav.main{margin-left:0;width:100%;flex-wrap:nowrap}
+ nav.main a{padding:8px 10px;font-size:15px;white-space:nowrap}
+ table{font-size:13px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}
+ .wrow{grid-template-columns:7.5em minmax(0,1fr) 2.6em}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div class="demo-bar"><div class="wrap"><span>Prototype : toutes les annonces affichées sont <b>fictives</b> (données de démonstration).</span><span>Les vraies sources se branchent avec un accès autorisé.</span></div></div>
+<header class="top"><div class="wrap">
+ <a class="logo" href="#accueil" aria-label="ImmoFinder, accueil">
+  <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#0b2a55"/><path d="M8 17 17 9l9 8v9H20v-6h-6v6H8z" fill="#fff"/><circle cx="24" cy="24" r="5" fill="none" stroke="#ff6a2b" stroke-width="2.6"/><path d="m27.5 27.5 3 3" stroke="#ff6a2b" stroke-width="2.6" stroke-linecap="round"/></svg>
+  ImmoFinder</a>
+ <nav class="main" aria-label="Navigation principale">
+  <a href="#accueil" data-nav="accueil">Accueil</a>
+  <a href="#resultats" data-nav="resultats">Annonces et carte</a>
+  <a href="#admin" data-nav="admin">Administration</a>
+ </nav>
+</div></header>
+
+<main>
+<!-- ACCUEIL -->
+<section class="view" id="v-accueil">
+ <div class="hero">
+  <div class="left">
+   <h1>Les meilleures opportunités immobilières, partout en France</h1>
+   <p class="lead">Cherchez par ville, code postal ou quartier. ImmoFinder compare chaque prix au m² aux logements similaires du secteur, explique son score d'opportunité et montre ce qu'il y a autour.</p>
+   <form class="search" id="f-search" autocomplete="off">
+    <label class="q">Ville, code postal ou quartier
+     <input id="q" list="dl-cities" placeholder="Ex. Lyon, 33000, Nantes Centre, ou vide pour toute la France"></label>
+    <label class="b">Budget minimum (€)<input id="bmin" type="number" inputmode="numeric" min="0" step="10000" placeholder="0"></label>
+    <label class="b">Budget maximum (€)<input id="bmax" type="number" inputmode="numeric" min="0" step="10000" placeholder="Sans limite"></label>
+    <label class="t">Type de logement<select id="ptype"><option value="">Tous</option><option value="appartement">Appartement</option><option value="maison">Maison</option><option value="studio">Studio</option><option value="duplex">Duplex</option></select></label>
+    <label class="t">Surface minimale (m²)<input id="smin" type="number" inputmode="numeric" min="0" step="5" placeholder="0"></label>
+    <label class="t">Chambres (minimum)<select id="beds"><option value="">Indifférent</option><option value="1">1 et plus</option><option value="2">2 et plus</option><option value="3">3 et plus</option><option value="4">4 et plus</option></select></label>
+    <button class="btn hot go" type="submit">Rechercher les meilleures opportunités</button>
+   </form>
+   <datalist id="dl-cities"></datalist>
+   <p class="small muted" id="geo-msg" role="status"></p>
+  </div>
+  <div class="right" aria-hidden="true">
+   <svg viewBox="0 0 600 640" preserveAspectRatio="xMidYMax slice">
+    <defs>
+     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a55"/><stop offset="1" stop-color="#2d5f9e"/></linearGradient>
+     <linearGradient id="fac" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f1e6d2"/><stop offset="1" stop-color="#e0d0b4"/></linearGradient>
+     <linearGradient id="fac2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e9ddc6"/><stop offset="1" stop-color="#d3c1a1"/></linearGradient>
+    </defs>
+    <rect width="600" height="640" fill="url(#sky)"/>
+    <circle cx="470" cy="120" r="46" fill="#ffd9a8" opacity=".9"/>
+    <path d="M0 330 60 300 60 250 90 250 90 300 140 280 200 300 200 230 230 215 260 230 260 300 330 290 400 310 400 260 440 245 480 260 480 300 600 290 600 640 0 640z" fill="#5d82b6" opacity=".45"/>
+    <g>
+     <path d="M30 640V330l20-40h170l20 40v310z" fill="url(#fac)"/>
+     <path d="M50 290h170l-12-26H62z" fill="#55708f"/>
+     <rect x="96" y="240" width="18" height="30" fill="#55708f"/><rect x="160" y="244" width="16" height="26" fill="#55708f"/>
+     <g fill="#2a3f5c">
+      <rect x="60" y="350" width="34" height="58" rx="3"/><rect x="118" y="350" width="34" height="58" rx="3"/><rect x="176" y="350" width="34" height="58" rx="3"/>
+      <rect x="60" y="440" width="34" height="58" rx="3"/><rect x="118" y="440" width="34" height="58" rx="3"/><rect x="176" y="440" width="34" height="58" rx="3"/>
+      <rect x="60" y="530" width="34" height="58" rx="3"/><rect x="176" y="530" width="34" height="58" rx="3"/>
+     </g>
+     <rect x="114" y="540" width="42" height="100" rx="20" fill="#0b2a55"/>
+     <g stroke="#1b2a40" stroke-width="3"><path d="M54 412h160M54 502h160"/></g>
+     <path d="M240 640V330l-20-40" fill="none" stroke="#c9b48f" stroke-width="2"/>
+    </g>
+    <g>
+     <path d="M260 640V250l26-46h200l26 46v390z" fill="url(#fac2)"/>
+     <path d="M286 204h200l-14-30H300z" fill="#4c6685"/>
+     <rect x="330" y="150" width="20" height="34" fill="#4c6685"/><rect x="420" y="156" width="18" height="28" fill="#4c6685"/>
+     <g fill="#26405f">
+      <rect x="294" y="270" width="40" height="66" rx="3"/><rect x="366" y="270" width="40" height="66" rx="3"/><rect x="438" y="270" width="40" height="66" rx="3"/>
+      <rect x="294" y="370" width="40" height="66" rx="3"/><rect x="366" y="370" width="40" height="66" rx="3"/><rect x="438" y="370" width="40" height="66" rx="3"/>
+      <rect x="294" y="470" width="40" height="66" rx="3"/><rect x="438" y="470" width="40" height="66" rx="3"/>
+     </g>
+     <rect x="294" y="370" width="40" height="66" rx="3" fill="#ffd27a"/>
+     <rect x="438" y="270" width="40" height="66" rx="3" fill="#ffd27a"/>
+     <g stroke="#1b2a40" stroke-width="3"><path d="M288 342h196M288 442h196"/></g>
+     <rect x="360" y="560" width="52" height="80" rx="24" fill="#0b2a55"/>
+    </g>
+    <path d="M520 640V360h80v280z" fill="#c8b48f"/>
+    <rect x="0" y="626" width="600" height="14" fill="#0b2a55"/>
+    <g transform="translate(386 120)">
+     <ellipse cx="0" cy="150" rx="26" ry="7" fill="#0b2a55" opacity=".35"/>
+     <path d="M0 146C-6 120-44 86-44 50a44 44 0 0 1 88 0c0 36-38 70-44 96z" fill="#ff6a2b"/>
+     <circle cx="0" cy="50" r="17" fill="#fff"/>
+    </g>
+   </svg>
+  </div>
+ </div>
+
+ <div class="band soft"><div class="wrap">
+  <h2>Comment le score d'opportunité est calculé</h2>
+  <div class="steps">
+   <div class="step"><b>Prix au m² comparé</b>Chaque logement est comparé aux biens du même type et de surface proche, dans un rayon de 2,5 km. S'il y en a trop peu, on utilise un repère de la ville.</div>
+   <div class="step"><b>Emplacement</b>On mesure la distance aux transports, écoles, commerces, hôpitaux, services et universités, avec un temps de marche estimé.</div>
+   <div class="step"><b>Fraîcheur</b>Une annonce récente pèse un peu plus : les bonnes affaires partent vite.</div>
+  </div>
+  <div class="weights" aria-label="Poids de chaque critère dans le score">
+   <div class="wrow"><span>Prix au m²</span><span class="wbar"><i class="acc" style="width:60%"></i></span><b>60 %</b></div>
+   <div class="wrow"><span>Emplacement</span><span class="wbar"><i style="width:30%"></i></span><b>30 %</b></div>
+   <div class="wrow"><span>Fraîcheur</span><span class="wbar"><i style="width:10%"></i></span><b>10 %</b></div>
+  </div>
+  <p class="small muted">Le score est une estimation, jamais une certitude : il dépend des annonces comparables disponibles et ne remplace pas une visite ni l'avis d'un professionnel.</p>
+ </div></div>
+
+ <div class="band"><div class="wrap">
+  <h2>Villes couvertes par la démonstration</h2>
+  <p class="muted">Ailleurs en France, la recherche localise la commune avec la Base Adresse Nationale quand la connexion le permet.</p>
+  <div class="cities" id="city-chips"></div>
+ </div></div>
+</section>
+
+<!-- RÉSULTATS -->
+<section class="view" id="v-resultats"><div class="wrap">
+ <form class="toolbar" id="f-refine" autocomplete="off">
+  <label class="grow">Ville, code postal ou quartier<input id="r-q" list="dl-cities" placeholder="Toute la France"></label>
+  <label>Trier par<select id="r-sort">
+   <option value="opp">Meilleures opportunités</option>
+   <option value="prix">Prix croissant</option>
+   <option value="ppm">Prix au m² croissant</option>
+   <option value="transport">Distance des transports</option>
+   <option value="ecole">Proximité des écoles</option>
+   <option value="surface">Surface décroissante</option>
+   <option value="date">Date de publication</option>
+  </select></label>
+  <label>Type<select id="r-type"><option value="">Tous</option><option value="appartement">Appartement</option><option value="maison">Maison</option><option value="studio">Studio</option><option value="duplex">Duplex</option></select></label>
+  <label>Budget max (€)<input id="r-bmax" type="number" inputmode="numeric" min="0" step="10000" placeholder="Sans limite"></label>
+  <label>Surface min (m²)<input id="r-smin" type="number" inputmode="numeric" min="0" step="5" placeholder="0"></label>
+  <button class="btn" type="submit">Mettre à jour</button>
+ </form>
+ <div class="summary" id="summary" role="status"></div>
+ <div class="tabs" role="group" aria-label="Affichage"><button type="button" id="tab-list" aria-pressed="true">Liste</button><button type="button" id="tab-map" aria-pressed="false">Carte</button></div>
+ <div class="results" id="results" data-tab="list">
+  <div class="list" id="list"></div>
+  <div class="mapbox">
+   <div id="map" style="position:relative"></div>
+   <div class="layers" id="layers"></div>
+  </div>
+ </div>
+ <div class="more" id="more"></div>
+</div></section>
+
+<!-- ADMIN -->
+<section class="view" id="v-admin"><div class="wrap band">
+ <h2>Espace administrateur</h2>
+ <div id="adm-lock">
+  <p>Cet espace est réservé aux administrateurs. Dans ce prototype, l'accès se fait sans mot de passe ; la version serveur utilise l'authentification Supabase.</p>
+  <button class="btn" id="adm-enter" type="button">Entrer en mode administrateur (démonstration)</button>
+ </div>
+ <div id="adm" hidden>
+  <div class="kpis" id="kpis"></div>
+  <div class="adm-tabs" role="tablist">
+   <button role="tab" data-t="sources" aria-selected="true">Sources</button>
+   <button role="tab" data-t="annonces">Annonces</button>
+   <button role="tab" data-t="doublons">Doublons</button>
+   <button role="tab" data-t="liens">Liens</button>
+   <button role="tab" data-t="erreurs">Collecte et erreurs</button>
+   <button role="tab" data-t="users">Utilisateurs</button>
+  </div>
+  <div id="adm-body"></div>
+  <p class="small muted" style="margin-top:24px">Les réglages de l'espace administrateur sont enregistrés dans ce navigateur seulement. <button class="btn alt sm" id="adm-exit" type="button">Quitter le mode administrateur</button></p>
+ </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">ImmoFinder, prototype. Fond de carte © contributeurs OpenStreetMap. Les prix de référence des villes sont des repères indicatifs de démonstration, à remplacer par les ventes DVF (données ouvertes de l'État). Aucune annonce n'est collectée sur un site sans autorisation.</div></footer>
+
+<dialog id="detail" aria-labelledby="d-title"></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+/* ---------- Outils ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const eur = n => Math.round(n).toLocaleString('fr-FR') + ' €';
+const median = a => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const hashStr = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const rngOf = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+const distM = (a, b) => { const R = 6371000, toR = Math.PI / 180, dLat = (b.lat - a.lat) * toR, dLng = (b.lng - a.lng) * toR; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * toR) * Math.cos(b.lat * toR) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const offset = (p, dx, dy) => ({ lat: p.lat + dy / 111320, lng: p.lng + dx / (111320 * Math.cos(p.lat * Math.PI / 180)) });
+const walk = m => Math.max(1, Math.round(m / 80));
+const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
+const today = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
+const daysAgo = n => { const d = new Date(today); d.setDate(d.getDate() - n); return d; };
+const fmtDate = d => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const ageDays = d => Math.round((today - d) / 864e5);
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 3800); };
+
+/* ---------- Villes (repères indicatifs de démonstration, €/m²) ---------- */
+const CITY_ROWS = [
+ ['Paris','75','75001',48.8566,2.3522,10200],['Marseille','13','13001',43.2965,5.3698,3800],['Lyon','69','69001',45.764,4.8357,5000],
+ ['Toulouse','31','31000',43.6047,1.4442,3700],['Nice','06','06000',43.7102,7.262,5300],['Nantes','44','44000',47.2184,-1.5536,3900],
+ ['Montpellier','34','34000',43.6108,3.8767,3700],['Strasbourg','67','67000',48.5734,7.7521,3700],['Bordeaux','33','33000',44.8378,-0.5792,4600],
+ ['Lille','59','59000',50.6292,3.0573,3600],['Rennes','35','35000',48.1173,-1.6778,3900],['Reims','51','51100',49.2583,4.0317,2500],
+ ['Toulon','83','83000',43.1242,5.928,3000],['Saint-Étienne','42','42000',45.4397,4.3872,1300],['Le Havre','76','76600',49.4944,0.1079,2100],
+ ['Grenoble','38','38000',45.1885,5.7245,2700],['Dijon','21','21000',47.322,5.0415,2800],['Angers','49','49000',47.4784,-0.5632,3200],
+ ['Nîmes','30','30000',43.8367,4.3601,2400],['Villeurbanne','69','69100',45.7719,4.8902,4200],['Clermont-Ferrand','63','63000',45.7772,3.087,2500],
+ ['Le Mans','72','72000',48.0061,0.1996,2000],['Aix-en-Provence','13','13100',43.5297,5.4474,5200],['Brest','29','29200',48.3904,-4.4861,2100],
+ ['Tours','37','37000',47.3941,0.6848,3000],['Amiens','80','80000',49.8941,2.2958,2300],['Limoges','87','87000',45.8336,1.2611,1600],
+ ['Annecy','74','74000',45.8992,6.1294,5400],['Perpignan','66','66000',42.6887,2.8948,1800],['Metz','57','57000',49.1193,6.1757,2300],
+ ['Besançon','25','25000',47.2378,6.0241,2200],['Orléans','45','45000',47.9029,1.9093,2700],['Rouen','76','76000',49.4432,1.0999,2800],
+ ['Mulhouse','68','68100',47.7508,7.3359,1400],['Caen','14','14000',49.1829,-0.3707,2900],['Nancy','54','54000',48.6921,6.1844,2400],
+ ['Avignon','84','84000',43.9493,4.8055,2400],['Poitiers','86','86000',46.5802,0.3404,2000],['La Rochelle','17','17000',46.1603,-1.1511,4500],
+ ['Pau','64','64000',43.2951,-0.3708,2100],['Bayonne','64','64100',43.4929,-1.4748,4300],['Ajaccio','2A','20000',41.9192,8.7386,3700],
+ ['Bastia','2B','20200',42.6977,9.4508,2900],['Cannes','06','06400',43.5528,7.0174,6000],['Valence','26','26000',44.9334,4.8924,2000],
+ ['Chambéry','73','73000',45.5646,5.9178,3100],['Lorient','56','56100',47.7483,-3.3702,2500],['Vannes','56','56000',47.6582,-2.7608,3800],
+ ['Saint-Malo','35','35400',48.6493,-2.0257,4600],['Troyes','10','10000',48.2973,4.0744,1700]
+];
+const DEFAULT_REF = 2800;
+const CITIES = CITY_ROWS.map(([name, dep, cp, lat, lng, ref], i) => ({ key: norm(name), name, dep, cp, lat, lng, ref, big: i < 12, refSource: 'repère indicatif de démonstration' }));
+const cityByKey = new Map(CITIES.map(c => [c.key, c]));
+
+/* ---------- Sources ---------- */
+const BASE_SOURCES = [
+ { id: 'demo-agences', name: 'Agences partenaires (démo)', type: 'Agence', format: 'Flux JSON', demo: true, connected: true },
+ { id: 'demo-portail', name: 'Portail immobilier (démo)', type: 'Portail', format: 'API', demo: true, connected: true },
+ { id: 'demo-flux', name: 'Flux partenaire (démo)', type: 'Flux partenaire', format: 'Flux XML', demo: true, connected: true },
+ { id: 'leboncoin', name: 'Leboncoin', type: 'Portail', format: 'API partenaire', demo: false, connected: false, note: "Accès autorisé requis (accord ou API partenaire)" },
+ { id: 'seloger', name: 'SeLoger', type: 'Portail', format: 'Flux partenaire', demo: false, connected: false, note: "Accès autorisé requis" },
+ { id: 'bienici', name: "Bien'ici", type: 'Portail', format: 'Flux partenaire', demo: false, connected: false, note: "Accès autorisé requis" }
+];
+const DEMO_SOURCE_IDS = ['demo-agences', 'demo-portail', 'demo-flux'];
+
+/* ---------- État persistant (ce navigateur seulement) ---------- */
+const KEY = 'immofinder-proto:v1';
+const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+const S = {
+ admin: !!saved.admin,
+ hidden: new Set(saved.hidden || []),
+ extraSources: saved.extraSources || [],
+ users: saved.users || [
+  { id: 'u1', name: 'Claire Martin', email: 'claire.martin@exemple.fr', role: 'utilisateur', active: true },
+  { id: 'u2', name: 'Karim Benali', email: 'karim.benali@exemple.fr', role: 'utilisateur', active: true },
+  { id: 'u3', name: 'Équipe ImmoFinder', email: 'admin@exemple.fr', role: 'administrateur', active: true }
+ ],
+ runs: saved.runs || [],
+ errors: saved.errors || [],
+ extraCities: saved.extraCities || [],
+ listings: [], pois: new Map(), osm: new Set(),
+ crit: { q: '', bmin: '', bmax: '', type: '', smin: '', beds: '' }, sort: 'opp', shown: 24, admTab: 'sources'
+};
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify({ admin: S.admin, hidden: [...S.hidden], extraSources: S.extraSources, users: S.users, runs: S.runs, errors: S.errors.slice(-80), extraCities: S.extraCities })); } catch {} };
+const allSources = () => [...BASE_SOURCES, ...S.extraSources];
+for (const c of S.extraCities) if (!cityByKey.has(c.key)) { CITIES.push(c); cityByKey.set(c.key, c); }
+
+/* ---------- Photos de démonstration (SVG générés) ---------- */
+function photo(l, i) {
+ const r = rngOf(hashStr(l.id + ':' + i));
+ const hue = Math.floor(r() * 40) + 195, wall = pick(r, ['#efe6d8', '#e8eef3', '#f3ece3', '#e9e4dc', '#f1efe9']);
+ let body;
+ if (i === 0 && l.type === 'maison') {
+  const roof = pick(r, ['#8c4a32', '#5b6b7d', '#7a3f2a']), fac = pick(r, ['#f1e4cc', '#efe9df', '#e7d6bd']);
+  body = `<rect y="380" width="800" height="180" fill="#7fae6a"/><rect y="380" width="800" height="16" fill="#6a9a57"/>
+  <path d="M200 380V250h400v130z" fill="${fac}"/><path d="M200 250h400v130H560V280H200z" fill="#000" opacity=".06"/>
+  <path d="M170 256 400 120l230 136z" fill="${roof}"/><path d="M400 120 630 256H560z" fill="#000" opacity=".12"/>
+  <rect x="370" y="300" width="60" height="80" rx="4" fill="#3b4b5f"/>
+  <rect x="240" y="280" width="80" height="60" rx="3" fill="#9cc3e6"/><rect x="480" y="280" width="80" height="60" rx="3" fill="#9cc3e6"/>
+  <rect x="236" y="276" width="88" height="68" rx="4" fill="none" stroke="#fff" stroke-width="5"/><rect x="476" y="276" width="88" height="68" rx="4" fill="none" stroke="#fff" stroke-width="5"/>
+  <circle cx="110" cy="330" r="60" fill="#5d8f4c"/><rect x="104" y="350" width="12" height="40" fill="#6b4a30"/>
+  <ellipse cx="400" cy="392" rx="240" ry="10" fill="#000" opacity=".12"/>`;
+ } else if (i === 0) {
+  const fac = pick(r, ['#f0e5d1', '#e9e3d8', '#f3ebdd', '#dcd6cc']), floors = 3 + Math.floor(r() * 3), lit = Math.floor(r() * 12);
+  let w = '';
+  for (let f = 0; f < floors; f++) for (let c = 0; c < 4; c++) { const x = 220 + c * 95, y = 150 + f * 78; w += `<rect x="${x}" y="${y}" width="50" height="56" rx="3" fill="${(f * 4 + c) === lit ? '#ffd27a' : '#2e4766'}"/>`; if (r() > .5) w += `<rect x="${x - 6}" y="${y + 50}" width="62" height="6" fill="#20324a"/>`; }
+  body = `<rect x="190" y="${110}" width="420" height="${450}" fill="${fac}"/><rect x="520" y="110" width="90" height="450" fill="#000" opacity=".07"/>
+  <path d="M178 112h444l-30-40H208z" fill="#4f6886"/>${w}
+  <rect x="370" y="470" width="60" height="90" rx="26" fill="#0b2a55"/>
+  <rect x="0" y="540" width="800" height="20" fill="#9aa5b3"/>
+  <rect x="20" y="200" width="150" height="360" fill="#cfc4b2"/><rect x="630" y="230" width="160" height="330" fill="#d8cfc0"/>`;
+ } else if (i === 1) {
+  const sofa = pick(r, ['#3f5a7a', '#7a5a46', '#5c6f5a', '#8a8f98']);
+  body = `<rect width="800" height="400" fill="${wall}"/><rect y="400" width="800" height="160" fill="#c8a37c"/><rect y="400" width="800" height="8" fill="#a98762"/>
+  <rect x="470" y="90" width="230" height="250" fill="hsl(${hue} 60% 78%)"/><rect x="466" y="86" width="238" height="258" fill="none" stroke="#fff" stroke-width="10"/><path d="M585 86v258M466 215h238" stroke="#fff" stroke-width="6"/>
+  <rect x="90" y="300" width="300" height="110" rx="18" fill="${sofa}"/><rect x="70" y="330" width="40" height="80" rx="12" fill="${sofa}"/><rect x="370" y="330" width="40" height="80" rx="12" fill="${sofa}"/>
+  <rect x="120" y="280" width="100" height="50" rx="12" fill="${sofa}" opacity=".85"/><rect x="250" y="280" width="100" height="50" rx="12" fill="${sofa}" opacity=".85"/>
+  <ellipse cx="240" cy="470" rx="170" ry="26" fill="#000" opacity=".12"/><rect x="170" y="440" width="140" height="14" rx="6" fill="#6b4a30"/>
+  <path d="M60 120h70l-15 50H75z" fill="#f2d398"/><rect x="93" y="170" width="4" height="130" fill="#333"/>`;
+ } else if (i === 2) {
+  body = `<rect width="800" height="560" fill="${wall}"/><rect y="440" width="800" height="120" fill="#b9bfc6"/>
+  <rect x="80" y="300" width="640" height="140" fill="#f7f7f5"/><rect x="80" y="292" width="640" height="12" fill="#3c4048"/>
+  <g fill="#e2e5e9">${[0,1,2,3,4].map(k => `<rect x="${96 + k * 126}" y="320" width="112" height="104" rx="4"/>`).join('')}</g>
+  <g fill="#e9ecef">${[0,1,2,3].map(k => `<rect x="${110 + k * 150}" y="80" width="130" height="120" rx="4"/>`).join('')}</g>
+  <rect x="330" y="250" width="140" height="42" rx="6" fill="#565c66"/><circle cx="560" cy="270" r="16" fill="#7aa35f"/>`;
+ } else {
+  const bed = pick(r, ['#e9eef5', '#f2e8de', '#e6efe7']);
+  body = `<rect width="800" height="420" fill="${wall}"/><rect y="420" width="800" height="140" fill="#b38a64"/>
+  <rect x="120" y="90" width="200" height="200" fill="hsl(${hue} 55% 80%)"/><rect x="116" y="86" width="208" height="208" fill="none" stroke="#fff" stroke-width="9"/>
+  <rect x="380" y="240" width="340" height="60" rx="10" fill="#6b4a30"/><rect x="370" y="300" width="380" height="130" rx="14" fill="${bed}"/>
+  <rect x="400" y="275" width="120" height="48" rx="14" fill="#fff"/><rect x="560" y="275" width="120" height="48" rx="14" fill="#fff"/>
+  <rect x="370" y="350" width="380" height="80" rx="14" fill="hsl(${hue} 35% 52%)"/>
+  <ellipse cx="560" cy="440" rx="200" ry="14" fill="#000" opacity=".14"/>`;
+ }
+ const sky = i === 0 ? `<rect width="800" height="560" fill="hsl(${hue} 70% 82%)"/>` : '';
+ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 560">${sky}${body}<rect x="0" y="0" width="800" height="44" fill="#0b2a55" opacity=".82"/><text x="400" y="29" fill="#fff" font-family="Arial,sans-serif" font-size="20" text-anchor="middle">Photo de démonstration · logement fictif</text></svg>`;
+ return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+/* ---------- Génération des annonces et équipements fictifs ---------- */
+const STREETS = ['rue des Lilas', 'avenue Jean-Jaurès', 'rue Victor-Hugo', 'boulevard Pasteur', 'rue de la République', 'rue du Moulin', 'allée des Tilleuls', 'rue Gambetta', 'place du Marché', 'rue des Écoles', 'quai des Arts', 'rue Voltaire', 'impasse des Roses', 'rue Émile-Zola'];
+const AMEN = ['Balcon', 'Terrasse', 'Parking', 'Ascenseur', 'Cave', 'Jardin', 'Fibre', 'Double vitrage', 'Cuisine équipée', 'Gardien'];
+const TYPES = [['appartement', .55], ['maison', .2], ['studio', .15], ['duplex', .1]];
+const TYPE_F = { appartement: 1, maison: .92, studio: 1.12, duplex: 1.05 };
+const TYPE_LABEL = { appartement: 'Appartement', maison: 'Maison', studio: 'Studio', duplex: 'Duplex' };
+const DISTRICTS = ['Nord', 'Est', 'Sud', 'Ouest'];
+const DIST_F = { Centre: 1.15, Nord: .95, Est: .97, Sud: 1.02, Ouest: 1 };
+const districtOf = (c, p) => { const d = distM(c, p); if (d < 900) return 'Centre'; const a = Math.atan2(p.lat - c.lat, (p.lng - c.lng) * Math.cos(c.lat * Math.PI / 180)) * 180 / Math.PI; return a >= 45 && a < 135 ? 'Nord' : a >= -45 && a < 45 ? 'Est' : a >= -135 && a < -45 ? 'Sud' : 'Ouest'; };
+const districtLabel = d => d === 'Centre' ? 'Centre-ville' : 'Quartier ' + d;
+const weighted = (r, list) => { let x = r(); for (const [v, w] of list) { if ((x -= w) <= 0) return v; } return list[0][0]; };
+
+function makeListing(city, r, id, age, source) {
+ const type = weighted(r, TYPES);
+ const surface = Math.round(type === 'studio' ? 17 + r() * 15 : type === 'appartement' ? 35 + r() * 75 : type === 'duplex' ? 70 + r() * 70 : 70 + r() * 120);
+ const rooms = type === 'studio' ? 1 : clamp(Math.round(surface / (type === 'maison' ? 26 : 22)), 2, type === 'maison' ? 7 : 5);
+ const ang = r() * Math.PI * 2, rad = 250 + Math.sqrt(r()) * 3000;
+ const p = offset(city, Math.cos(ang) * rad, Math.sin(ang) * rad);
+ const district = districtOf(city, p);
+ let f = 1 + (r() - .5) * .34;
+ if (r() < .12) f = .72 + r() * .13;
+ const price = Math.round(city.ref * TYPE_F[type] * DIST_F[district] * f * surface / 1000) * 1000;
+ const amen = AMEN.filter(a => (a === 'Jardin' ? type === 'maison' && r() < .8 : a === 'Ascenseur' || a === 'Gardien' ? type !== 'maison' && r() < .45 : r() < .35));
+ const dpe = weighted(r, [['A', .04], ['B', .1], ['C', .26], ['D', .3], ['E', .18], ['F', .08], ['G', .04]]);
+ const etat = pick(r, ['refait à neuf', 'en bon état', 'à rafraîchir', 'lumineux', 'au calme', 'traversant']);
+ const title = `${TYPE_LABEL[type]} ${rooms} pièce${rooms > 1 ? 's' : ''} ${surface} m²`;
+ const desc = `${TYPE_LABEL[type]} de ${surface} m² ${etat}, situé ${district === 'Centre' ? 'au centre-ville' : 'dans le quartier ' + district.toLowerCase()} de ${city.name}. ${rooms > 1 ? `Il comprend ${rooms} pièces dont ${Math.max(rooms - 1, 0)} chambre${rooms > 2 ? 's' : ''}` : 'Pièce de vie avec coin nuit'}, ${amen.length ? amen.slice(0, 3).join(', ').toLowerCase() : 'sans annexe'}. Diagnostic énergétique : classe ${dpe}. Annonce fictive générée pour la démonstration.`;
+ return { id, city: city.key, type, surface, rooms, bedrooms: Math.max(rooms - 1, 0), price, lat: p.lat, lng: p.lng, district,
+  address: `${1 + Math.floor(r() * 120)} ${pick(r, STREETS)}, ${city.cp} ${city.name}`, title, desc, amen, dpe,
+  publishedAt: daysAgo(age), source, url: null, status: 'active', demo: true };
+}
+
+const POI_CATS = {
+ transport: { label: 'Transports', color: '#1f6feb', w: 30, names: ['Gare', 'Station République', 'Arrêt Mairie', 'Station Université', 'Arrêt Hôpital', 'Station Liberté', 'Arrêt Les Halles', 'Station Jean-Jaurès', 'Arrêt Pasteur', 'Station Gambetta'] },
+ ecole: { label: 'Écoles', color: '#8250df', w: 25, names: ['École élémentaire Jules-Ferry', 'Collège Jean-Moulin', 'Lycée Victor-Hugo', 'École maternelle Les Tilleuls', 'École Paul-Bert', 'Collège Marie-Curie', 'Lycée Camille-Claudel', 'École Jacques-Prévert'] },
+ commerce: { label: 'Commerces', color: '#d97706', w: 20, names: ['Supermarché', 'Boulangerie', 'Marché couvert', 'Primeur', 'Supérette', 'Boucherie', 'Fromagerie', 'Librairie'] },
+ hopital: { label: 'Hôpitaux', color: '#c0392b', w: 10, names: ['Centre hospitalier', 'Clinique Saint-Joseph', 'Hôpital privé'] },
+ service: { label: 'Services', color: '#0f8a5f', w: 10, names: ['Mairie', 'Bureau de poste', 'Pharmacie', 'Médiathèque', 'Centre médical'] },
+ universite: { label: 'Universités', color: '#0b2a55', w: 5, names: ['Campus universitaire', 'Faculté des sciences', 'IUT', 'École de commerce'] }
+};
+function makePois(city) {
+ const r = rngOf(hashStr('poi:' + city.key)), out = [];
+ const n = { transport: 10, ecole: 8, commerce: 8, hopital: city.big ? 3 : 1, service: 6, universite: city.big ? 4 : 1 };
+ for (const [cat, k] of Object.entries(n)) for (let i = 0; i < k; i++) {
+  const ang = r() * Math.PI * 2, rad = Math.sqrt(r()) * (cat === 'hopital' || cat === 'universite' ? 3000 : 3400);
+  const p = offset(city, Math.cos(ang) * rad, Math.sin(ang) * rad);
+  out.push({ cat, name: POI_CATS[cat].names[i % POI_CATS[cat].names.length], lat: p.lat, lng: p.lng, demo: true });
+ }
+ return out;
+}
+
+function genCity(city) {
+ const r = rngOf(hashStr('ann:' + city.key)), n = city.big ? 18 : 10, out = [];
+ for (let i = 0; i < n; i++) {
+  const l = makeListing(city, r, `${city.key.replace(/ /g, '-')}-${i + 1}`, Math.floor(r() ** 1.6 * 75), pick(r, DEMO_SOURCE_IDS));
+  out.push(l);
+  if (r() < .1) {
+   const other = DEMO_SOURCE_IDS.filter(s => s !== l.source)[Math.floor(r() * 2)];
+   const d = offset(l, 15, 10);
+   out.push({ ...l, id: l.id + '-b', source: other, lat: d.lat, lng: d.lng, price: Math.round(l.price * (1 + (r() - .5) * .04) / 1000) * 1000, publishedAt: daysAgo(Math.max(ageDays(l.publishedAt) - 2, 0)) });
+  }
+ }
+ return out;
+}
+function seedCity(city) {
+ S.listings.push(...genCity(city));
+ if (!S.pois.has(city.key)) S.pois.set(city.key, makePois(city));
+}
+CITIES.forEach(seedCity);
+
+/* ---------- Collecte : mise à jour, nouvelles annonces, expirées ---------- */
+function applyRun(run) {
+ const r = rngOf(hashStr('run:' + run.n));
+ for (const l of S.listings) if (l.demo && l.status === 'active' && hashStr(l.id + ':' + run.n) % 37 === 0) { l.status = 'expired'; l.expiredAt = run.at; }
+ for (let i = 0; i < 6; i++) {
+  const city = CITIES[Math.floor(r() * CITIES.length)];
+  S.listings.push(makeListing(city, r, `n${run.n}-${i + 1}`, 0, pick(r, DEMO_SOURCE_IDS)));
+  S.listings[S.listings.length - 1].publishedAt = new Date(run.at);
+ }
+}
+S.runs.forEach(applyRun);
+function runCollection(trigger) {
+ const n = (S.runs.at(-1)?.n || 0) + 1, at = Date.now();
+ const before = new Set(S.listings.filter(l => l.status === 'expired').map(l => l.id));
+ const count = S.listings.length;
+ applyRun({ n, at });
+ const expired = S.listings.filter(l => l.status === 'expired' && !before.has(l.id)).length;
+ for (const s of allSources()) {
+  if (s.demo) continue;
+  if (!s.connected) S.errors.push({ at, source: s.name, msg: s.note || 'Connecteur non branché', level: 'attente' });
+  else S.errors.push({ at, source: s.name, msg: "Connecteur déclaré mais non branché dans ce prototype : la collecte réelle s'exécute côté serveur, avec l'accès autorisé de la source.", level: 'erreur' });
+ }
+ S.runs.push({ n, at, trigger, added: S.listings.length - count, expired });
+ persist(); invalidate();
+ return { added: S.listings.length - count, expired };
+}
+setInterval(() => { runCollection('automatique'); if (location.hash === '#admin') renderAdmin(); toast('Mise à jour automatique des annonces effectuée'); }, 15 * 60 * 1000);
+
+/* ---------- Doublons ---------- */
+let dupCache = null;
+function duplicates() {
+ if (dupCache) return dupCache;
+ const groups = [], seen = new Set(), byCity = new Map();
+ for (const l of S.listings) { if (l.status !== 'active') continue; (byCity.get(l.city) || byCity.set(l.city, []).get(l.city)).push(l); }
+ for (const arr of byCity.values()) for (let i = 0; i < arr.length; i++) {
+  const a = arr[i]; if (seen.has(a.id)) continue; const g = [a];
+  for (let j = i + 1; j < arr.length; j++) { const b = arr[j]; if (seen.has(b.id) || b.source === a.source) continue;
+   if (Math.abs(a.surface - b.surface) <= 1 && a.rooms === b.rooms && Math.abs(a.price - b.price) / a.price <= .05 && distM(a, b) <= 80) { g.push(b); seen.add(b.id); } }
+  if (g.length > 1) { g.sort((x, y) => x.publishedAt - y.publishedAt); groups.push(g); seen.add(a.id); }
+ }
+ return dupCache = groups;
+}
+const secondaryIds = () => new Set(duplicates().flatMap(g => g.slice(1).map(l => l.id)));
+
+/* ---------- Analyse : prix, emplacement, score ---------- */
+let anaCache = new Map();
+const invalidate = () => { anaCache = new Map(); dupCache = null; };
+const group = t => t === 'maison' ? 'maison' : 'appart';
+function neighbourhood(l) {
+ const pois = S.pois.get(l.city) || [], out = {};
+ for (const cat of Object.keys(POI_CATS)) {
+  let best = null, within = 0;
+  for (const p of pois) if (p.cat === cat) { const d = distM(l, p); if (d <= 1000) within++; if (!best || d < best.d) best = { ...p, d }; }
+  out[cat] = { best, within };
+ }
+ return out;
+}
+const proxPts = m => clamp((20 - m) / 15);
+function analyse(l) {
+ if (anaCache.has(l.id)) return anaCache.get(l.id);
+ const city = cityByKey.get(l.city), ppm = l.price / l.surface;
+ const comps = S.listings.filter(o => o.city === l.city && o.id !== l.id && o.status === 'active' && group(o.type) === group(l.type) && Math.abs(o.surface - l.surface) / l.surface <= .4 && distM(o, l) <= 2500 && !o.id.endsWith('-b'));
+ let ref, basis;
+ if (comps.length >= 4) { ref = median(comps.map(c => c.price / c.surface)); basis = `${comps.length} logements comparables (même type, surface proche, moins de 2,5 km)`; }
+ else { ref = city.ref * TYPE_F[l.type] * DIST_F[l.district]; basis = `${city.refSource} pour ${city.name}, ajusté au type et au quartier (trop peu de comparables)`; }
+ const ratio = ppm / ref;
+ const nb = neighbourhood(l);
+ let loc = 0;
+ for (const [cat, v] of Object.entries(nb)) if (v.best) loc += POI_CATS[cat].w * proxPts(walk(v.best.d));
+ loc = Math.round(loc);
+ const age = ageDays(l.publishedAt);
+ const pS = clamp((1.15 - ratio) / .35), fS = clamp(1 - age / 60);
+ const score = Math.round(100 * (.6 * pS + .3 * loc / 100 + .1 * fS));
+ const level = score >= 72 ? 'top' : score >= 58 ? 'bon' : score >= 42 ? 'marche' : 'cher';
+ const pct = Math.round((1 - ratio) * 100);
+ const reasons = [];
+ if (pct >= 3) reasons.push(`Prix au m² environ ${pct} % sous la référence du secteur (${eur(ref)}/m²).`);
+ else if (pct <= -3) reasons.push(`Prix au m² environ ${-pct} % au-dessus de la référence du secteur (${eur(ref)}/m²).`);
+ else reasons.push(`Prix au m² proche de la référence du secteur (${eur(ref)}/m²).`);
+ const t = nb.transport.best, e = nb.ecole.best, c = nb.commerce.best;
+ if (t) reasons.push(`${t.d <= 500 ? 'Transports tout proches' : 'Transports'} : ${esc(t.name)} à ${fmtDist(t.d)} (≈ ${walk(t.d)} min à pied).`);
+ if (e && e.d <= 800) reasons.push(`École à ${fmtDist(e.d)} : ${esc(e.name)}.`);
+ if (c && c.d <= 600) reasons.push(`Commerces à ${fmtDist(c.d)}.`);
+ if (age <= 7) reasons.push(`Annonce récente : publiée il y a ${age === 0 ? "moins d'un jour" : age + ' jour' + (age > 1 ? 's' : '')}.`);
+ if (['F', 'G'].includes(l.dpe)) reasons.push(`Attention : DPE ${l.dpe}, des travaux de rénovation énergétique sont à prévoir.`);
+ const conf = comps.length >= 10 ? 'bonne' : comps.length >= 4 ? 'moyenne' : 'faible';
+ const a = { ppm, ref, ratio, pct, basis, comps: comps.length, nb, loc, score, level, reasons, conf, age };
+ anaCache.set(l.id, a);
+ return a;
+}
+const LEVEL_TXT = { top: 'Opportunité probable', bon: 'Intéressant', marche: 'Dans le marché', cher: 'Au-dessus du marché' };
+
+/* ---------- Recherche ---------- */
+function resolvePlace(q) {
+ const n = norm(q);
+ if (!n || n === 'france' || n === 'toute la france') return { cities: CITIES, label: 'Toute la France' };
+ if (/^\d{5}$/.test(n)) {
+  const exact = CITIES.filter(c => c.cp === n);
+  if (exact.length) return { cities: exact, label: `${n} · ${exact[0].name}` };
+  const dep = n.startsWith('20') ? null : n.slice(0, 2), inDep = CITIES.filter(c => c.dep === dep);
+  if (inDep.length) return { cities: inDep, label: `Département ${dep}`, approx: true };
+  return { cities: [], label: n, unknown: true };
+ }
+ if (/^(\d{2}|2a|2b|97\d)$/.test(n)) { const d = n.toUpperCase(), inDep = CITIES.filter(c => c.dep === d); return inDep.length ? { cities: inDep, label: `Département ${d}` } : { cities: [], label: n, unknown: true }; }
+ const city = [...CITIES].sort((a, b) => b.key.length - a.key.length).find(c => n === c.key || n.startsWith(c.key + ' ') || n.endsWith(' ' + c.key) || n.includes(' ' + c.key + ' '));
+ if (city) {
+  const rest = norm(n.replace(city.key, ''));
+  const district = rest ? (/(centre|hyper)/.test(rest) ? 'Centre' : DISTRICTS.find(d => rest.includes(norm(d)))) : null;
+  return { cities: [city], district, label: city.name + (district ? ' · ' + districtLabel(district) : '') };
+ }
+ const partial = CITIES.filter(c => c.key.includes(n));
+ if (partial.length) return { cities: partial, label: partial.map(c => c.name).join(', ') };
+ return { cities: [], label: q, unknown: true };
+}
+
+async function geocode(q) {
+ const url = 'https://api-adresse.data.gouv.fr/search/?type=municipality&limit=1&q=' + encodeURIComponent(q);
+ const res = await fetch(url);
+ if (!res.ok) throw new Error('HTTP ' + res.status);
+ const f = (await res.json()).features?.[0];
+ if (!f) return null;
+ const [lng, lat] = f.geometry.coordinates, p = f.properties;
+ const key = norm(p.city || p.name);
+ if (cityByKey.has(key)) return cityByKey.get(key);
+ const city = { key, name: String(p.city || p.name), dep: String(p.context || '').split(',')[0].trim(), cp: String(p.postcode || ''), lat, lng, ref: DEFAULT_REF, big: false, refSource: 'repère national par défaut (démonstration)', dynamic: true };
+ CITIES.push(city); cityByKey.set(key, city); S.extraCities.push(city); seedCity(city); persist(); invalidate(); fillCityLists();
+ return city;
+}
+
+function currentResults() {
+ const place = resolvePlace(S.crit.q), keys = new Set(place.cities.map(c => c.key)), sec = secondaryIds();
+ const num = v => v === '' || v == null ? null : Number(v);
+ const bmin = num(S.crit.bmin), bmax = num(S.crit.bmax), smin = num(S.crit.smin), beds = num(S.crit.beds);
+ let rows = S.listings.filter(l => l.status === 'active' && !S.hidden.has(l.id) && !sec.has(l.id) && keys.has(l.city)
+  && (!place.district || l.district === place.district) && (!S.crit.type || l.type === S.crit.type)
+  && (bmin == null || l.price >= bmin) && (bmax == null || l.price <= bmax) && (smin == null || l.surface >= smin) && (beds == null || l.bedrooms >= beds));
+ const A = l => analyse(l), near = (l, c) => A(l).nb[c].best?.d ?? 1e9;
+ const sorters = { opp: (a, b) => A(b).score - A(a).score, prix: (a, b) => a.price - b.price, ppm: (a, b) => a.price / a.surface - b.price / b.surface,
+  transport: (a, b) => near(a, 'transport') - near(b, 'transport'), ecole: (a, b) => near(a, 'ecole') - near(b, 'ecole'), surface: (a, b) => b.surface - a.surface, date: (a, b) => b.publishedAt - a.publishedAt };
+ rows.sort(sorters[S.sort] || sorters.opp);
+ return { place, rows };
+}
+
+/* ---------- Rendu : accueil ---------- */
+function fillCityLists() {
+ $('#dl-cities').innerHTML = CITIES.map(c => `<option value="${esc(c.name)}">${esc(c.cp)}</option>`).join('');
+ $('#city-chips').innerHTML = CITIES.map(c => `<button type="button" data-city="${esc(c.name)}">${esc(c.name)}</button>`).join('');
+}
+
+/* ---------- Rendu : résultats ---------- */
+const cardNear = a => ['transport', 'ecole'].map(c => a.nb[c].best ? `<span class="chip"><i class="dot" style="background:${POI_CATS[c].color}"></i>${c === 'transport' ? 'Transport' : 'École'} ${fmtDist(a.nb[c].best.d)}</span>` : '').join('');
+function card(l) {
+ const a = analyse(l), city = cityByKey.get(l.city);
+ return `<article class="card" data-id="${esc(l.id)}" tabindex="0" aria-label="${esc(l.title)}, ${esc(eur(l.price))}">
+  <div class="ph"><img loading="lazy" alt="Photo de démonstration, ${esc(l.title)}" src="${photo(l, 0)}"><span class="badge ${a.level}">${LEVEL_TXT[a.level]} · ${a.score}/100</span></div>
+  <div class="bd"><div class="price">${eur(l.price)}</div>
+  <div><b>${esc(l.title)}</b></div>
+  <div class="meta">${eur(a.ppm)}/m² · ${l.bedrooms} ch. · ${esc(city.name)}, ${esc(districtLabel(l.district))}</div>
+  <div class="meta">${a.pct >= 0 ? `≈ ${a.pct} % sous la référence` : `≈ ${-a.pct} % au-dessus de la référence`} · publiée ${a.age === 0 ? "aujourd'hui" : 'il y a ' + a.age + ' j'}</div>
+  <div class="near">${cardNear(a)}</div></div></article>`;
+}
+
+let lastRows = [];
+function renderResults() {
+ const { place, rows } = currentResults();
+ lastRows = rows;
+ $('#r-q').value = S.crit.q; $('#r-sort').value = S.sort; $('#r-type').value = S.crit.type; $('#r-bmax').value = S.crit.bmax; $('#r-smin').value = S.crit.smin;
+ const chips = [`<b>${rows.length.toLocaleString('fr-FR')} annonce${rows.length > 1 ? 's' : ''}</b>`, `<span class="chip">${esc(place.label)}</span>`];
+ if (S.crit.bmin) chips.push(`<span class="chip">Dès ${eur(+S.crit.bmin)}</span>`);
+ if (S.crit.beds) chips.push(`<span class="chip">${esc(S.crit.beds)} chambre(s) et plus</span>`);
+ chips.push('<span class="small muted">Annonces fictives de démonstration</span>');
+ if (place.approx) chips.push('<span class="small muted">Code postal non couvert : villes du même département</span>');
+ $('#summary').innerHTML = chips.join(' ');
+ if (place.unknown) {
+  $('#list').innerHTML = `<div class="empty"><h3>Commune hors de la liste de démonstration</h3><p class="muted">Recherche de « ${esc(place.label)} » dans la Base Adresse Nationale…</p></div>`;
+  $('#more').innerHTML = '';
+  geocode(S.crit.q).then(c => { if (c) { S.crit.q = c.name; renderResults(); } else $('#list').innerHTML = `<div class="empty"><h3>Aucune commune trouvée</h3><p class="muted">Vérifiez l'orthographe ou essayez un code postal.</p></div>`; })
+   .catch(() => { $('#list').innerHTML = `<div class="empty"><h3>Commune non disponible ici</h3><p class="muted">La recherche hors des ${CITY_ROWS.length} villes de démonstration utilise la Base Adresse Nationale, qui n'est pas joignable depuis cette page. Ouvrez le fichier dans Chrome avec une connexion Internet, ou choisissez une ville de la liste.</p></div>`; });
+  drawMap([], []); return;
+ }
+ $('#list').innerHTML = rows.length ? rows.slice(0, S.shown).map(card).join('') : `<div class="empty"><h3>Aucune annonce ne correspond</h3><p class="muted">Élargissez le budget, la surface ou le secteur.</p></div>`;
+ $('#more').innerHTML = rows.length > S.shown ? `<button class="btn alt" type="button" id="btn-more">Afficher plus (${(rows.length - S.shown).toLocaleString('fr-FR')} restantes)</button>` : '';
+ drawMap(rows, place.cities);
+}
+
+/* ---------- Carte ---------- */
+const FRANCE = [[51.05,2.37],[50.95,1.85],[50.73,1.6],[50.1,1.5],[49.92,1.08],[49.49,.1],[49.3,-.2],[49.4,-1.1],[49.65,-1.62],[49.7,-1.94],[48.83,-1.6],[48.63,-1.51],[48.65,-2],[48.6,-2.8],[48.85,-3.2],[48.68,-4.1],[48.6,-4.7],[48.38,-4.77],[48.1,-4.4],[47.8,-4.37],[47.7,-3.4],[47.5,-2.6],[47.27,-2.2],[46.85,-2.1],[46.5,-1.8],[46.15,-1.15],[45.6,-1.05],[44.66,-1.2],[43.48,-1.56],[43.36,-1.78],[43.0,-1.3],[42.8,.7],[42.45,1.7],[42.43,3.17],[43.0,3.05],[43.45,3.7],[43.55,4.6],[43.3,5.35],[43.1,5.9],[43.15,6.6],[43.55,7.0],[43.78,7.5],[44.15,7.65],[44.5,6.9],[45.1,7.1],[45.9,6.95],[46.2,6.1],[46.45,6.3],[47.25,6.95],[47.59,7.59],[48.0,7.6],[48.97,8.2],[49.15,6.8],[49.5,5.8],[50.15,4.8],[50.3,4.1],[50.75,3.1],[51.05,2.37]];
+const CORSE = [[42.99,9.45],[42.6,9.5],[41.95,9.4],[41.38,9.2],[41.6,8.8],[41.9,8.6],[42.25,8.55],[42.55,8.7],[42.99,9.45]];
+let map = null, tiles = null, mk = null, poiLayer = null, fallback = null, tileOk = false, tileErr = 0;
+const poiOn = Object.fromEntries(Object.keys(POI_CATS).map(k => [k, k === 'transport' || k === 'ecole']));
+const levelColor = { top: '#ff6a2b', bon: '#0f8a5f', marche: '#0b2a55', cher: '#6b7280' };
+function showFallback(m) {
+ if (fallback || !m) return;
+ if (tiles) m.removeLayer(tiles);
+ fallback = L.layerGroup([L.polygon(FRANCE, { color: '#9fb3c8', weight: 1.5, fillColor: '#f4f7fb', fillOpacity: 1 }), L.polygon(CORSE, { color: '#9fb3c8', weight: 1.5, fillColor: '#f4f7fb', fillOpacity: 1 })]).addTo(m);
+ fallback.eachLayer(x => x.bringToBack());
+ const note = document.createElement('div'); note.className = 'map-note'; note.textContent = "Fond de carte OpenStreetMap indisponible ici : affichage schématique. Les positions restent exactes.";
+ m.getContainer().appendChild(note);
+}
+function ensureMap() {
+ if (map || typeof L === 'undefined') return map;
+ map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([46.6, 2.4], 6);
+ tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© contributeurs OpenStreetMap' }).addTo(map);
+ tiles.on('tileload', () => { tileOk = true; });
+ tiles.on('tileerror', () => { if (!tileOk && ++tileErr >= 4) showFallback(map); });
+ setTimeout(() => { if (!tileOk) showFallback(map); }, 6000);
+ mk = L.layerGroup().addTo(map); poiLayer = L.layerGroup().addTo(map);
+ return map;
+}
+function drawLayersPanel(cities) {
+ const few = cities.length && cities.length <= 3;
+ $('#layers').innerHTML = few ? Object.entries(POI_CATS).map(([k, c]) => `<label><input type="checkbox" data-poi="${k}" ${poiOn[k] ? 'checked' : ''}><i class="dot" style="background:${c.color}"></i>${c.label}</label>`).join('') +
+  `<span class="small muted">${cities.some(c => S.osm.has(c.key)) ? 'Équipements : OpenStreetMap' : 'Équipements de démonstration'}</span> <button class="btn alt sm" type="button" id="btn-osm">Charger les vrais équipements (OpenStreetMap)</button>`
+  : '<span class="small muted">Choisissez une ville pour afficher écoles, transports, commerces, hôpitaux, services et universités.</span>';
+}
+function drawMap(rows, cities) {
+ drawLayersPanel(cities || []);
+ if (!ensureMap()) { $('#map').innerHTML = '<p class="map-note">La carte nécessite une connexion Internet (bibliothèque Leaflet).</p>'; return; }
+ setTimeout(() => map.invalidateSize(), 50);
+ mk.clearLayers(); poiLayer.clearLayers();
+ for (const l of rows) {
+  const a = analyse(l);
+  L.circleMarker([l.lat, l.lng], { radius: a.level === 'top' ? 8 : 6, color: '#fff', weight: 1.5, fillColor: levelColor[a.level], fillOpacity: .95 })
+   .bindTooltip(`${esc(eur(l.price))} · ${esc(LEVEL_TXT[a.level])} ${a.score}/100`).on('click', () => openDetail(l.id)).addTo(mk);
+ }
+ if (cities && cities.length && cities.length <= 3) for (const c of cities) for (const p of S.pois.get(c.key) || []) if (poiOn[p.cat])
+  L.circleMarker([p.lat, p.lng], { radius: 4, color: POI_CATS[p.cat].color, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${esc(p.name)} (${esc(POI_CATS[p.cat].label)})`).addTo(poiLayer);
+ if (fallback && cities && cities.length > 3) for (const c of cities.slice(0, 60)) L.circleMarker([c.lat, c.lng], { radius: 2, color: '#0b2a55', weight: 1 }).bindTooltip(esc(c.name), { permanent: cities.length <= 50 && c.big, direction: 'right', className: 'city' }).addTo(poiLayer);
+ const pts = rows.length ? rows.map(l => [l.lat, l.lng]) : (cities || []).map(c => [c.lat, c.lng]);
+ if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 14 });
+}
+
+async function loadOsm(cities) {
+ const btn = $('#btn-osm'); if (btn) { btn.disabled = true; btn.textContent = 'Chargement…'; }
+ try {
+  for (const c of cities) {
+   const around = `(around:3500,${c.lat},${c.lng})`;
+   const q = `[out:json][timeout:25];(node["amenity"~"^(school|college|kindergarten)$"]${around};node["amenity"="university"]${around};node["amenity"~"^(hospital|clinic)$"]${around};way["amenity"~"^(hospital|university)$"]${around};node["highway"="bus_stop"]${around};node["railway"~"^(station|tram_stop|subway_entrance)$"]${around};node["shop"~"^(supermarket|bakery|convenience|butcher|greengrocer)$"]${around};node["amenity"~"^(pharmacy|post_office|townhall|library|doctors)$"]${around};);out center 600;`;
+   const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+   if (!res.ok) throw new Error('HTTP ' + res.status);
+   const els = (await res.json()).elements || [];
+   const catOf = t => t.highway === 'bus_stop' || t.railway ? 'transport' : /school|college|kindergarten/.test(t.amenity || '') ? 'ecole' : t.amenity === 'university' ? 'universite' : /hospital|clinic/.test(t.amenity || '') ? 'hopital' : t.shop ? 'commerce' : 'service';
+   const lbl = { bus_stop: 'Arrêt de bus', supermarket: 'Supermarché', bakery: 'Boulangerie', pharmacy: 'Pharmacie', post_office: 'Bureau de poste', townhall: 'Mairie', library: 'Bibliothèque' };
+   const pois = els.map(e => { const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon; return lat == null ? null : { cat: catOf(t), name: String(t.name || lbl[t.highway] || lbl[t.shop] || lbl[t.amenity] || 'Sans nom'), lat, lng, demo: false }; }).filter(Boolean);
+   if (pois.length) { S.pois.set(c.key, pois); S.osm.add(c.key); }
+  }
+  invalidate(); toast('Équipements OpenStreetMap chargés : distances et scores recalculés'); renderResults();
+ } catch {
+  toast("OpenStreetMap n'est pas joignable depuis cette page : les équipements de démonstration restent affichés.");
+  if (btn) { btn.disabled = false; btn.textContent = 'Réessayer OpenStreetMap'; }
+ }
+}
+
+/* ---------- Fiche ---------- */
+let dmap = null;
+function openDetail(id) {
+ const l = S.listings.find(x => x.id === id); if (!l) return;
+ const a = analyse(l), city = cityByKey.get(l.city), src = allSources().find(s => s.id === l.source);
+ const dupes = duplicates().find(g => g.some(x => x.id === l.id));
+ const photos = [0, 1, 2, 3].map(i => photo(l, i));
+ const rows = Object.entries(POI_CATS).map(([k, c]) => { const v = a.nb[k]; return `<tr><td><i class="dot" style="background:${c.color}"></i> ${c.label}</td><td>${v.best ? esc(v.best.name) : '—'}</td><td>${v.best ? fmtDist(v.best.d) : '—'}</td><td>${v.best ? '≈ ' + walk(v.best.d) + ' min' : '—'}</td><td>${v.within}</td></tr>`; }).join('');
+ const locTxt = a.loc >= 70 ? 'Secteur très bien équipé à distance de marche.' : a.loc >= 45 ? 'Secteur correctement équipé ; certains services demandent un trajet.' : 'Secteur peu équipé à pied : prévoir transports ou voiture.';
+ const d = $('#detail');
+ d.innerHTML = `<div class="dhead"><span class="small muted">Fiche logement · annonce fictive</span><button class="btn alt sm" type="button" id="d-close">Fermer</button></div>
+ <div class="dbody">
+  <div>
+   <div class="gal"><div class="strip" id="strip" tabindex="0" aria-label="Galerie de photos">${photos.map((p, i) => `<img src="${p}" alt="Photo de démonstration ${i + 1} sur 4">`).join('')}</div>
+    <button class="nav prev" type="button" aria-label="Photo précédente">‹</button><button class="nav next" type="button" aria-label="Photo suivante">›</button><span class="count" id="g-count">1 / 4</span></div>
+   <h2 id="d-title" style="margin-top:16px">${esc(l.title)}</h2>
+   <p class="muted" style="margin:0">${esc(l.address)} · ${esc(districtLabel(l.district))}</p>
+   <div class="facts">
+    <div class="fact"><span>Prix total</span><b>${eur(l.price)}</b></div>
+    <div class="fact"><span>Prix au m²</span><b>${eur(a.ppm)}</b></div>
+    <div class="fact"><span>Surface</span><b>${l.surface} m²</b></div>
+    <div class="fact"><span>Pièces</span><b>${l.rooms} (${l.bedrooms} ch.)</b></div>
+    <div class="fact"><span>Type</span><b>${TYPE_LABEL[l.type]}</b></div>
+    <div class="fact"><span>DPE</span><b>Classe ${esc(l.dpe)}</b></div>
+   </div>
+   <h3>Équipements</h3><div class="amen">${l.amen.length ? l.amen.map(x => `<span class="chip">${esc(x)}</span>`).join('') : '<span class="muted">Non précisés</span>'}</div>
+   <h3 style="margin-top:18px">Description</h3><p>${esc(l.desc)}</p>
+   <p class="small muted">Publiée le ${fmtDate(l.publishedAt)} · Source : ${esc(src ? src.name : l.source)}${dupes ? ` · Aussi publiée sur ${dupes.filter(x => x.id !== l.id).map(x => esc(allSources().find(s => s.id === x.source)?.name || x.source)).join(', ')}` : ''}</p>
+  </div>
+  <div>
+   <div class="scorebox">
+    <div class="small">Score d'opportunité (estimation)</div>
+    <div class="big">${a.score}<span style="font-size:22px">/100</span></div>
+    <div class="meter"><i style="width:${a.score}%"></i></div>
+    <b>${LEVEL_TXT[a.level]}</b>
+    <ul>${a.reasons.map(r => `<li>${r}</li>`).join('')}</ul>
+    <p class="caveat">Base de comparaison : ${esc(a.basis)}. Fiabilité ${a.conf}. Cette estimation n'est pas une certitude : vérifiez l'état du bien, les charges et les prix réels de vente (DVF).</p>
+   </div>
+   <div class="orig">
+    ${l.url && /^https:\/\//.test(l.url) ? `<a class="btn hot" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Voir l'annonce originale</a>` : `<button class="btn hot" type="button" disabled>Voir l'annonce originale</button><span class="small muted">Annonce de démonstration : il n'existe pas d'annonce originale. Avec une source connectée, ce bouton ouvre directement l'annonce sur le site d'origine, dans un nouvel onglet.</span>`}
+   </div>
+   <h3 style="margin-top:20px">Analyse du quartier</h3>
+   <p style="margin:0 0 6px"><b>Emplacement : ${a.loc}/100.</b> ${locTxt}</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>Catégorie</th><th>Le plus proche</th><th>Distance</th><th>À pied</th><th>À moins de 1 km</th></tr></thead><tbody>${rows}</tbody></table></div>
+   <p class="small muted">Temps à pied estimés à 4,8 km/h en ligne droite. ${S.osm.has(l.city) ? 'Équipements issus d’OpenStreetMap.' : 'Équipements de démonstration ; chargez OpenStreetMap depuis la carte des résultats pour les vrais lieux.'} Temps en transports en commun non disponibles sans flux horaires.</p>
+   <div id="dmap" role="img" aria-label="Carte du logement et des équipements proches"></div>
+  </div>
+ </div>`;
+ if (!d.open) d.showModal();
+ const strip = $('#strip'), go = k => { const w = strip.clientWidth, i = clamp(Math.round(strip.scrollLeft / w) + k, 0, 3); strip.scrollTo({ left: i * w, behavior: 'smooth' }); };
+ d.querySelector('.prev').onclick = () => go(-1); d.querySelector('.next').onclick = () => go(1);
+ strip.onkeydown = e => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
+ strip.onscroll = () => { $('#g-count').textContent = `${Math.round(strip.scrollLeft / strip.clientWidth) + 1} / 4`; };
+ $('#d-close').onclick = closeDetail;
+ if (typeof L !== 'undefined') {
+  if (dmap) dmap.remove();
+  dmap = L.map('dmap', { preferCanvas: true, scrollWheelZoom: false }).setView([l.lat, l.lng], 15);
+  let ok = false; const t = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(dmap);
+  t.on('tileload', () => ok = true); setTimeout(() => { if (!ok && dmap) { dmap.removeLayer(t); dmap.getContainer().style.background = '#eef3f8'; } }, 5000);
+  for (const p of S.pois.get(l.city) || []) if (distM(l, p) <= 1300) L.circleMarker([p.lat, p.lng], { radius: 5, color: POI_CATS[p.cat].color, weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${esc(p.name)} · ${fmtDist(distM(l, p))}`).addTo(dmap);
+  L.circleMarker([l.lat, l.lng], { radius: 9, color: '#fff', weight: 2, fillColor: '#ff6a2b', fillOpacity: 1 }).bindTooltip('Le logement', { permanent: true, direction: 'top' }).addTo(dmap);
+  L.circle([l.lat, l.lng], { radius: 1000, color: '#0b2a55', weight: 1, fill: false, dashArray: '4 4' }).addTo(dmap);
+  setTimeout(() => dmap && dmap.invalidateSize(), 80);
+ }
+}
+function closeDetail() { const d = $('#detail'); if (d.open) d.close(); }
+$('#detail').addEventListener('close', () => { if (dmap) { dmap.remove(); dmap = null; } if (location.hash.startsWith('#annonce-')) history.replaceState(null, '', '#resultats'); });
+
+/* ---------- Administration ---------- */
+function renderAdmin() {
+ $('#adm-lock').hidden = S.admin; $('#adm').hidden = !S.admin;
+ if (!S.admin) return;
+ const active = S.listings.filter(l => l.status === 'active' && !S.hidden.has(l.id)).length, expired = S.listings.filter(l => l.status === 'expired').length;
+ const dups = duplicates().reduce((n, g) => n + g.slice(1).filter(l => !S.hidden.has(l.id)).length, 0), errs = S.errors.filter(e => e.level === 'erreur').length;
+ $('#kpis').innerHTML = [[active, 'annonces actives'], [expired, 'annonces expirées'], [dups, 'doublons détectés'], [errs, 'erreurs de collecte']].map(([v, t]) => `<div class="kpi"><b>${v.toLocaleString('fr-FR')}</b><span>${t}</span></div>`).join('');
+ document.querySelectorAll('.adm-tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === S.admTab));
+ const B = $('#adm-body'), last = S.runs.at(-1);
+ if (S.admTab === 'sources') {
+  B.innerHTML = `<p>Chaque source passe par un connecteur qui transforme ses annonces au format commun d'ImmoFinder (titre, photos, prix, surface, localisation, pièces, description, lien d'origine, date). Une source n'est collectée que si son accès est autorisé.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Source</th><th>Type</th><th>Format</th><th>Statut</th><th>Annonces</th><th></th></tr></thead><tbody>
+  ${allSources().map(s => `<tr><td><b>${esc(s.name)}</b>${s.note ? `<br><span class="small muted">${esc(s.note)}</span>` : ''}${s.url ? `<br><span class="small muted">${esc(s.url)}</span>` : ''}</td><td>${esc(s.type)}</td><td>${esc(s.format)}</td>
+  <td>${s.demo ? '<span class="st ok">Active (démonstration)</span>' : s.connected ? '<span class="st err">Connecteur à brancher</span>' : '<span class="st wait">En attente d’accès</span>'}</td>
+  <td>${S.listings.filter(l => l.source === s.id && l.status === 'active').length}</td><td>${s.custom ? `<button class="btn alt sm" type="button" data-delsrc="${esc(s.id)}">Retirer</button>` : ''}</td></tr>`).join('')}
+  </tbody></table></div>
+  <h3 style="margin-top:22px">Ajouter une source</h3>
+  <form id="f-src" class="formrow">
+   <label>Nom<input id="src-name" required placeholder="Ex. Agence du Centre"></label>
+   <label>Type<select id="src-type"><option>Agence</option><option>Portail</option><option>Flux partenaire</option></select></label>
+   <label>Adresse du flux ou de l'API<input id="src-url" type="url" placeholder="https://"></label>
+   <label>Format<select id="src-format"><option>Flux JSON</option><option>Flux XML</option><option>API</option></select></label>
+   <label style="flex-direction:row;display:flex;align-items:center;gap:8px;color:var(--ink)"><input id="src-ok" type="checkbox" required> J'ai l'autorisation d'utiliser ces annonces</label>
+   <button class="btn" type="submit">Ajouter la source</button>
+  </form>`;
+ } else if (S.admTab === 'annonces') {
+  const q = norm($('#adm-q')?.value || ''), all = S.listings.filter(l => !q || norm(l.title + ' ' + l.address + ' ' + l.id).includes(q));
+  B.innerHTML = `<div class="formrow"><label>Rechercher une annonce<input id="adm-q" value="${esc($('#adm-q')?.value || '')}" placeholder="Ville, titre ou identifiant"></label></div>
+  <p class="small muted">${all.length.toLocaleString('fr-FR')} annonce(s), 60 premières affichées.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Annonce</th><th>Prix</th><th>Source</th><th>Publiée</th><th>Statut</th><th></th></tr></thead><tbody>
+  ${all.slice(0, 60).map(l => { const st = S.hidden.has(l.id) ? '<span class="st wait">Masquée</span>' : l.status === 'expired' ? '<span class="st err">Expirée</span>' : '<span class="st ok">Active</span>';
+   return `<tr><td><b>${esc(l.title)}</b><br><span class="small muted">${esc(l.address)}</span></td><td>${eur(l.price)}</td><td>${esc(allSources().find(s => s.id === l.source)?.name || l.source)}</td><td>${fmtDate(l.publishedAt)}</td><td>${st}</td>
+   <td>${S.hidden.has(l.id) ? `<button class="btn alt sm" type="button" data-show="${esc(l.id)}">Réafficher</button>` : `<button class="btn alt sm" type="button" data-hide="${esc(l.id)}">Masquer</button>`}</td></tr>`; }).join('')}
+  </tbody></table></div>`;
+ } else if (S.admTab === 'doublons') {
+  const g = duplicates();
+  B.innerHTML = `<p>Un doublon est le même bien publié par deux sources : même nombre de pièces, surface à 1 m² près, prix à 5 % près, à moins de 80 m. La première publication est gardée, les autres sont masquées des résultats.</p>
+  <p><button class="btn" type="button" id="dup-all" ${g.length ? '' : 'disabled'}>Supprimer tous les doublons (${g.reduce((n, x) => n + x.length - 1, 0)})</button></p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Bien</th><th>Gardée</th><th>Doublons</th><th></th></tr></thead><tbody>
+  ${g.slice(0, 80).map(x => `<tr><td>${esc(x[0].title)}<br><span class="small muted">${esc(x[0].address)}</span></td><td>${esc(allSources().find(s => s.id === x[0].source)?.name)} · ${eur(x[0].price)}</td>
+   <td>${x.slice(1).map(y => `${esc(allSources().find(s => s.id === y.source)?.name)} · ${eur(y.price)}${S.hidden.has(y.id) ? ' (supprimé)' : ''}`).join('<br>')}</td>
+   <td><button class="btn alt sm" type="button" data-dup="${esc(x[0].id)}">Fusionner</button></td></tr>`).join('') || '<tr><td colspan="4">Aucun doublon.</td></tr>'}
+  </tbody></table></div>`;
+ } else if (S.admTab === 'liens') {
+  const withUrl = S.listings.filter(l => l.url), demo = S.listings.filter(l => !l.url && l.status === 'active').length;
+  B.innerHTML = `<p>La vérification ouvre le lien de chaque annonce d'origine et signale ceux qui ne répondent plus ; une annonce dont le lien est mort passe en « expirée ».</p>
+  <div class="kpis"><div class="kpi"><b>${withUrl.length}</b><span>liens d'origine à vérifier</span></div><div class="kpi"><b>${demo.toLocaleString('fr-FR')}</b><span>annonces de démonstration sans lien</span></div></div>
+  <p><button class="btn" type="button" id="chk" ${withUrl.length ? '' : 'disabled'}>Vérifier les liens</button></p>
+  <p class="small muted">Les annonces de démonstration n'ont pas de lien d'origine : rien à vérifier tant qu'aucune vraie source n'est connectée. En production, la vérification tourne côté serveur, car un navigateur ne peut pas lire la réponse des autres sites.</p>`;
+ } else if (S.admTab === 'erreurs') {
+  B.innerHTML = `<p>La mise à jour automatique tourne toutes les 15 minutes tant que la page est ouverte ; en production, une tâche planifiée côté serveur s'en charge. Les annonces retirées par leur source passent en « expirée ».</p>
+  <p><button class="btn" type="button" id="run">Lancer une collecte maintenant</button> <span class="small muted">${last ? `Dernière collecte : ${new Date(last.at).toLocaleString('fr-FR')}` : 'Aucune collecte lancée'}</span></p>
+  <h3>Historique</h3><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Déclencheur</th><th>Nouvelles</th><th>Expirées</th></tr></thead><tbody>
+  ${[...S.runs].reverse().slice(0, 20).map(r => `<tr><td>${new Date(r.at).toLocaleString('fr-FR')}</td><td>${esc(r.trigger)}</td><td>${r.added}</td><td>${r.expired}</td></tr>`).join('') || '<tr><td colspan="4">Aucune collecte.</td></tr>'}</tbody></table></div>
+  <h3 style="margin-top:20px">Erreurs et alertes</h3><div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Source</th><th>Message</th></tr></thead><tbody>
+  ${[...S.errors].reverse().slice(0, 30).map(e => `<tr><td>${new Date(e.at).toLocaleString('fr-FR')}</td><td>${esc(e.source)}</td><td><span class="st ${e.level === 'erreur' ? 'err' : 'wait'}">${e.level === 'erreur' ? 'Erreur' : 'En attente'}</span> ${esc(e.msg)}</td></tr>`).join('') || '<tr><td colspan="3">Aucune erreur.</td></tr>'}</tbody></table></div>`;
+ } else {
+  B.innerHTML = `<p class="small muted">Comptes de démonstration. En production, les comptes et rôles sont gérés par Supabase Auth.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Statut</th><th></th></tr></thead><tbody>
+  ${S.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td><select data-role="${esc(u.id)}" aria-label="Rôle de ${esc(u.name)}"><option ${u.role === 'utilisateur' ? 'selected' : ''}>utilisateur</option><option ${u.role === 'administrateur' ? 'selected' : ''}>administrateur</option></select></td>
+   <td>${u.active ? '<span class="st ok">Actif</span>' : '<span class="st wait">Suspendu</span>'}</td><td><button class="btn alt sm" type="button" data-toggle="${esc(u.id)}">${u.active ? 'Suspendre' : 'Réactiver'}</button> <button class="btn alt sm" type="button" data-deluser="${esc(u.id)}">Supprimer</button></td></tr>`).join('')}
+  </tbody></table></div>
+  <h3 style="margin-top:20px">Ajouter un utilisateur</h3>
+  <form id="f-user" class="formrow"><label>Nom<input id="u-name" required></label><label>E-mail<input id="u-email" type="email" required></label>
+  <label>Rôle<select id="u-role"><option>utilisateur</option><option>administrateur</option></select></label><button class="btn" type="submit">Ajouter</button></form>`;
+ }
+}
+
+/* ---------- Navigation ---------- */
+function route() {
+ const h = location.hash.slice(1) || 'accueil';
+ if (h.startsWith('annonce-')) { if (!$('#v-resultats').classList.contains('on')) show('resultats'); openDetail(h.slice(8)); return; }
+ closeDetail();
+ show(['accueil', 'resultats', 'admin'].includes(h) ? h : 'accueil');
+}
+function show(v) {
+ document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+ document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+ if (v === 'resultats') renderResults();
+ if (v === 'admin') renderAdmin();
+}
+const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
+
+/* ---------- Événements ---------- */
+$('#f-search').addEventListener('submit', e => {
+ e.preventDefault();
+ Object.assign(S.crit, { q: $('#q').value.trim(), bmin: $('#bmin').value, bmax: $('#bmax').value, type: $('#ptype').value, smin: $('#smin').value, beds: $('#beds').value });
+ S.sort = 'opp'; S.shown = 24; go('resultats'); scrollTo(0, 0);
+});
+$('#f-refine').addEventListener('submit', e => { e.preventDefault(); Object.assign(S.crit, { q: $('#r-q').value.trim(), type: $('#r-type').value, bmax: $('#r-bmax').value, smin: $('#r-smin').value }); S.sort = $('#r-sort').value; S.shown = 24; renderResults(); });
+['#r-sort', '#r-type'].forEach(id => $(id).addEventListener('change', () => $('#f-refine').requestSubmit()));
+$('#city-chips').addEventListener('click', e => { const b = e.target.closest('[data-city]'); if (!b) return; $('#q').value = b.dataset.city; $('#f-search').requestSubmit(); });
+$('#list').addEventListener('click', e => { const c = e.target.closest('.card'); if (c) location.hash = 'annonce-' + c.dataset.id; });
+$('#list').addEventListener('keydown', e => { const c = e.target.closest('.card'); if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'annonce-' + c.dataset.id; } });
+$('#more').addEventListener('click', e => { if (e.target.id === 'btn-more') { S.shown += 24; renderResults(); } });
+$('#layers').addEventListener('change', e => { const k = e.target.dataset.poi; if (k) { poiOn[k] = e.target.checked; renderResults(); } });
+$('#layers').addEventListener('click', e => { if (e.target.id === 'btn-osm') loadOsm(resolvePlace(S.crit.q).cities.slice(0, 3)); });
+const setTab = t => { $('#results').dataset.tab = t; $('#tab-list').setAttribute('aria-pressed', t === 'list'); $('#tab-map').setAttribute('aria-pressed', t === 'map'); if (map) setTimeout(() => map.invalidateSize(), 50); };
+$('#tab-list').onclick = () => setTab('list'); $('#tab-map').onclick = () => setTab('map');
+$('#adm-enter').onclick = () => { S.admin = true; persist(); renderAdmin(); };
+$('#adm-exit').onclick = () => { S.admin = false; persist(); renderAdmin(); };
+document.querySelector('.adm-tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { S.admTab = b.dataset.t; renderAdmin(); } });
+$('#adm-body').addEventListener('click', e => {
+ const t = e.target, ds = t.dataset;
+ if (ds.hide) { S.hidden.add(ds.hide); } else if (ds.show) { S.hidden.delete(ds.show); }
+ else if (ds.dup) { duplicates().find(g => g[0].id === ds.dup)?.slice(1).forEach(l => S.hidden.add(l.id)); toast('Doublons fusionnés'); }
+ else if (t.id === 'dup-all') { duplicates().forEach(g => g.slice(1).forEach(l => S.hidden.add(l.id))); toast('Tous les doublons ont été supprimés des résultats'); }
+ else if (t.id === 'run') { const r = runCollection('manuel'); toast(`Collecte terminée : ${r.added} nouvelle(s), ${r.expired} expirée(s)`); }
+ else if (t.id === 'chk') { toast('Vérification lancée'); }
+ else if (ds.delsrc) { S.extraSources = S.extraSources.filter(s => s.id !== ds.delsrc); }
+ else if (ds.toggle) { const u = S.users.find(x => x.id === ds.toggle); u.active = !u.active; }
+ else if (ds.deluser) { S.users = S.users.filter(x => x.id !== ds.deluser); }
+ else return;
+ persist(); invalidate(); renderAdmin();
+});
+$('#adm-body').addEventListener('change', e => { const id = e.target.dataset.role; if (id) { S.users.find(u => u.id === id).role = e.target.value; persist(); toast('Rôle mis à jour'); } });
+$('#adm-body').addEventListener('input', e => { if (e.target.id === 'adm-q') { const pos = e.target.selectionStart; renderAdmin(); const i = $('#adm-q'); i.focus(); i.setSelectionRange(pos, pos); } });
+$('#adm-body').addEventListener('submit', e => {
+ e.preventDefault();
+ if (e.target.id === 'f-src') {
+  S.extraSources.push({ id: 'src-' + Date.now(), name: $('#src-name').value.trim(), type: $('#src-type').value, format: $('#src-format').value, url: $('#src-url').value.trim(), demo: false, connected: true, custom: true });
+  toast('Source ajoutée : son connecteur doit être branché côté serveur');
+ } else if (e.target.id === 'f-user') {
+  S.users.push({ id: 'u' + Date.now(), name: $('#u-name').value.trim(), email: $('#u-email').value.trim(), role: $('#u-role').value, active: true });
+  toast('Utilisateur ajouté');
+ }
+ persist(); renderAdmin();
+});
+addEventListener('hashchange', route);
+addEventListener('claude:export', e => e.detail.setRows('#list', lastRows.map(l => { const a = analyse(l), c = cityByKey.get(l.city); return { Annonce: l.title + ' (fictive)', Ville: c.name, Quartier: districtLabel(l.district), Prix: eur(l.price), 'Prix au m²': eur(a.ppm), Surface: l.surface + ' m²', Chambres: l.bedrooms, Score: a.score + '/100', Avis: LEVEL_TXT[a.level], Publiée: fmtDate(l.publishedAt) }; })));
+
+fillCityLists();
+route();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
