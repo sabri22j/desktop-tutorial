@@ -188,3 +188,8 @@ export function renderAlerts(searches, fresh) {
     })
     .join('')}</ul>`;
 }
+
+export function renderSearchLinks(links) {
+  return `<div class="deeplinks"><span class="muted small">Chercher directement sur les sites (nouvel onglet, sans récupération de données) :</span>
+    ${links.map((l) => `<a class="btn ghost small" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)} ↗</a>`).join('')}</div>`;
+}

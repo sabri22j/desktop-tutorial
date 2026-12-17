@@ -312,3 +312,6 @@ dialog.modal::backdrop { background: rgb(17 24 39 / 45%); }
 @media (prefers-reduced-motion: reduce) {
   .toast { transition: none; }
 }
+
+.deeplinks { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .25rem 0 .75rem; }
+.deeplinks .small { font-size: .82rem; padding: .3rem .6rem; }

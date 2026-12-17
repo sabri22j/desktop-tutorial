@@ -8,6 +8,7 @@ import { analyze, invalidateCache, loadListings } from './services/aggregator.js
 import { loadState, saveState } from './state/store.js';
 import { MapView } from './ui/map.js';
 import * as R from './ui/render.js';
+import { searchLinks } from './connectors/deeplinks.js';
 
 const $ = (sel) => document.querySelector(sel);
 const els = {
@@ -156,6 +157,7 @@ function renderAll() {
   renderSummary();
   renderResults();
   els.zones.innerHTML = R.renderZonesPanel(zones);
+  $('#search-links').innerHTML = R.renderSearchLinks(searchLinks(criteria));
   renderStatus();
   renderMap();
   els.alertsCount.textContent = state.searches.length;

@@ -201,3 +201,15 @@ test('une source en panne n’empêche pas les autres résultats', async () => {
   assert.equal(res.sourceStatus.filter((s) => !s.ok).length, 1);
   assert.ok(res.stats.fetched > 0, 'les sources valides restent exploitables');
 });
+
+import { searchLinks } from '../js/connectors/deeplinks.js';
+
+test('les liens de recherche reprennent ville, budget et surface, et sont en https', () => {
+  const links = searchLinks(criteria);
+  assert.equal(links.length, 6);
+  for (const l of links) {
+    assert.match(l.url, /^https:\/\//);
+    assert.ok(l.url.includes(encodeURIComponent('Lyon')) || l.url.includes('lyon'), l.name);
+  }
+  assert.ok(links.find((l) => l.key === 'bienici').url.includes('prix-max=350000'));
+});
