@@ -19,3 +19,13 @@ Le second intègre le résultat dans `index.html` : les fichiers DVF n'envoient 
 DVF ne couvre pas le Bas-Rhin, le Haut-Rhin et la Moselle (Strasbourg, Mulhouse, Metz) : ces villes gardent un repère indicatif.
 
 Pour une autre commune, l'onglet « Prix DVF » de l'administration importe un fichier DVF téléchargé.
+
+## Photos
+
+Les 12 photos de `photos/` sont des **images d'illustration générées par IA** (Higgsfield) : elles ne montrent aucun logement réel et sont marquées comme telles dans la page. Chaque annonce fictive en reçoit quatre (extérieur, séjour, cuisine, chambre ou salle de bains), choisies selon son type. Pour les remplacer, gardez le même ordre de fichiers puis lancez :
+
+```bash
+python3 scripts/embed_photos.py
+```
+
+Avec de vraies sources, chaque annonce affichera ses propres photos.
