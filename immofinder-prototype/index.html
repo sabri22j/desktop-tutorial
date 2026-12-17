@@ -104,6 +104,9 @@ details.pill.dark>summary{background:var(--pill);color:#fff;border-color:var(--p
 .switch input{appearance:none;width:52px;height:30px;min-height:30px;border-radius:15px;background:#c4ccd8;position:relative;cursor:pointer;border:0;padding:0;margin:0}
 .switch input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
 .switch input:checked{background:var(--blue)}.switch input:checked::after{left:25px}
+.lbc{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between;border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:0 0 18px;background:var(--soft)}
+.lbc p{margin:0;font-size:15px}
+.lbc p span{display:block;font-size:13px;color:var(--mute)}
 .note-demo{font-size:13px;color:var(--mute);margin:-10px 0 14px}
 .results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
 .results.nomap{grid-template-columns:minmax(0,1fr)}
@@ -383,6 +386,7 @@ th{font-size:13px;color:var(--mute);font-weight:600}
   <label class="switch">Carte <input type="checkbox" role="switch" id="map-on" checked></label>
  </div>
  <p class="note-demo" id="place-note">Annonces fictives de démonstration · prix comparés aux ventes réelles DVF</p>
+ <div class="lbc" id="lbc"></div>
  <div class="results" id="results">
   <div class="list" id="list"></div>
   <div class="mapbox">
@@ -832,6 +836,14 @@ function fillCityLists() {
 const PIN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const HEART = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20s-7.5-4.6-9.3-9.2C1.4 7.4 3.6 4 7 4c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.6 3.4 4.3 6.8C19.5 15.4 12 20 12 20z"/></svg>';
 const shortAddr = l => l.address.replace(/, \d{5} /, ', ');
+/* Liens sortants vers la recherche Leboncoin : rien n'est collecté, l'utilisateur ouvre leur site. */
+function lbcUrl(o) {
+ const p = new URLSearchParams({ category: '9' }), c = o.city, rng = (a, b) => a || b ? `${a || 'min'}-${b || 'max'}` : null;
+ if (c) p.set('locations', `${c.name.replace(/ /g, '-')}_${c.cp}__${c.lat.toFixed(5)}_${c.lng.toFixed(5)}_10000`);
+ if (o.type) p.set('real_estate_type', o.type === 'maison' ? '1' : '2');
+ for (const [k, v] of [['price', rng(o.bmin, o.bmax)], ['square', rng(o.smin, o.smax)], ['rooms', rng(o.rooms, '')]]) if (v) p.set(k, v);
+ return 'https://www.leboncoin.fr/recherche?' + p.toString();
+}
 const kEur = p => p >= 1e6 ? (p / 1e6).toFixed(2).replace('.', ',').replace(/,?0+$/, '') + ' M€' : Math.round(p / 1000) + 'k €';
 function card(l) {
  const a = analyse(l), fav = S.favs.has(l.id), mk = a.m.scope === 'demo' ? 'le repère' : 'le marché DVF';
@@ -883,6 +895,9 @@ function renderResults() {
    .catch(() => { $('#count').textContent = 'Commune non disponible'; $('#list').innerHTML = `<div class="empty"><h3>Commune non disponible ici</h3><p class="muted">La recherche hors des ${CITY_ROWS.length} villes de démonstration utilise la Base Adresse Nationale, qui n'est pas joignable depuis cette page. Ouvrez le fichier dans Chrome avec une connexion Internet, ou choisissez une ville de la liste.</p></div>`; });
   drawMap([], []); return;
  }
+ const one = place.cities.length === 1 ? place.cities[0] : null, C = S.crit;
+ $('#lbc').innerHTML = `<p>Voir les vraies annonces ${one ? 'à ' + esc(one.name) : ''} avec ces critères sur leboncoin.fr<span>${one ? "Le lien ouvre la recherche sur leur site ; ImmoFinder ne copie aucune de leurs annonces." : 'Choisissez une ville pour une recherche plus précise. Le lien ouvre leur site ; ImmoFinder ne copie aucune de leurs annonces.'}</span></p>
+  <a class="btn" href="${esc(lbcUrl({ city: one, type: C.type, bmin: C.bmin, bmax: C.bmax, smin: C.smin, smax: C.smax, rooms: C.rooms }))}" target="_blank" rel="noopener noreferrer">Ouvrir sur leboncoin.fr ↗</a>`;
  $('#list').innerHTML = rows.length ? rows.slice(0, S.shown).map(card).join('') : `<div class="empty"><h3>Aucun logement ne correspond</h3><p class="muted">Élargissez le budget, la surface ou le secteur.</p></div>`;
  $('#more').innerHTML = rows.length > S.shown ? `<button class="btn alt" type="button" id="btn-more">Afficher plus (${(rows.length - S.shown).toLocaleString('fr-FR')} restants)</button>` : '';
  drawMap(rows, place.cities);
@@ -1012,6 +1027,8 @@ function openDetail(id) {
    <div class="orig">
     ${l.url && /^https:\/\//.test(l.url) ? `<a class="btn hot" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">Voir l'annonce originale</a>` : `<button class="btn hot" type="button" disabled>Voir l'annonce originale</button><span class="small muted">Annonce de démonstration : il n'existe pas d'annonce originale. Avec une source connectée, ce bouton ouvre directement l'annonce sur le site d'origine, dans un nouvel onglet.</span>`}
    </div>
+   <p style="margin:12px 0 0"><a class="btn alt" href="${esc(lbcUrl({ city, type: l.type, bmin: Math.round(l.price * .85 / 1000) * 1000, bmax: Math.round(l.price * 1.15 / 1000) * 1000, smin: Math.round(l.surface * .85), smax: Math.round(l.surface * 1.15) }))}" target="_blank" rel="noopener noreferrer">Biens similaires sur leboncoin.fr ↗</a></p>
+   <p class="small muted" style="margin:4px 0 0">Ouvre une recherche à ${esc(city.name)}, même type, prix et surface à 15 % près.</p>
    <h3 style="margin-top:20px">Analyse du quartier</h3>
    <p style="margin:0 0 6px"><b>Emplacement : ${a.loc}/100.</b> ${locTxt}</p>
    <div class="scroll"><table class="stack"><thead><tr><th>Catégorie</th><th>Le plus proche</th><th>Distance</th><th>À pied</th><th>À moins de 1 km</th></tr></thead><tbody>${rows}</tbody></table></div>
